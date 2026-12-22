@@ -98,7 +98,7 @@ For the night: `hour=530` starts the sky at that many minutes after midnight (08
 
 - `crates/world`: terrain, cat movement, prints and the cat's skeleton and skin. `scare.rs` holds the rules of a house and its children, `night.rs` the twelve houses, the clock, grace, pails, bell and score, `stage.rs` the room, the people and how they move. No Bevy, so it can move to another engine.
 - `crates/game`: Bevy 0.20 for the window, input and frame loop, with our own WebGPU pipelines and WGSL shaders. `visit.rs` joins the night to the camera, sounds and roars; `props.rs` makes the shapes for the house and people.
-- `web`: the page, the gamepad and the settings; `start.mjs` checks the browser and shows loading. `sound.js` makes every sound in the browser; there are no recordings.
+- `web`: the page, the gamepad and the settings; `start.mjs` checks the browser and shows loading. `ui.css` holds the colours, type and layout from the Yule Cat design system, `ui.js` fills in what is on screen during play, and `kit.js` is the design system's own drawings, copied in unchanged. `sound.js` makes every sound in the browser; there are no recordings.
 - `tools/build_map.py`: makes `assets/map/snaefellsnes.ychm` from ÍslandsDEM. Run it with `uv run tools/build_map.py`; only needed to change the map.
 - `tools/place_buildings.py`: makes `assets/map/buildings.txt`, the villages and farms. The file is plain text and can be edited by hand.
 - `tools/build_notices.py`: writes the licence notices the Credits link to, `web/licenses.txt` and `web/licenses-rust.html`. Run it with `python3 tools/build_notices.py` after changing dependencies or the Rust version.
@@ -126,5 +126,7 @@ this is laid out when the game starts, by `crates/world/src/ground.rs`.
 ## Credit
 
 Terrain from ÍslandsDEM, © Landmælingar Íslands, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified.
+
+Set in Grenze Gotisch and Old Standard, under the SIL Open Font License, in [`web/fonts/OFL.txt`](web/fonts/OFL.txt).
 
 The libraries the game is built from have their own licences, in [`web/licenses.txt`](web/licenses.txt) and [`web/licenses-rust.html`](web/licenses-rust.html).

@@ -4,59 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Yule Cat</title>
-<link rel="icon" href="data:,">
-<style>
-  :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #070b16; color: #dfe8f5; font: 15px/1.5 system-ui, sans-serif; }
-  #frame { position: fixed; inset: 0; }
-  #view { display: block; outline: none; touch-action: none; }
-  #cover { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 2rem; background: #070b16; transition: opacity .5s; }
-  #cover.gone { opacity: 0; pointer-events: none; }
-  #cover h1 { margin: 0 0 .5rem; font-weight: 600; font-size: 2.2rem; }
-  #cover p { margin: 0 auto; max-width: 32rem; color: #a9b8d0; }
-  #cover progress { width: min(20rem, 80vw); height: 6px; margin: 1.2rem auto .4rem; accent-color: #e8a33d; }
-  #cover small { display: block; margin: 1.4rem auto 0; max-width: 34rem; font-size: .8rem; color: #7f8da6; }
-  #cover video { display: block; width: min(40rem, 90vw); margin: 1.2rem auto 0; border: 1px solid #243049; }
-  #cover button, dialog button { font: inherit; margin-top: 1rem; padding: .35rem 1.2rem; background: #8a1f14; color: #f6ead0; border: 0; cursor: pointer; }
-  #hud, #keys, #credit { position: fixed; text-shadow: 0 1px 3px #000a; pointer-events: none; }
-  #hud { top: 12px; left: 16px; font-variant-numeric: tabular-nums; }
-  #open { position: fixed; top: 12px; right: 16px; font: inherit; padding: .2rem .8rem; background: #070b16b0; color: #a9b8d0; border: 1px solid #a9b8d055; cursor: pointer; }
-  #open[hidden] { display: none; }
-  dialog { width: min(28rem, 90vw); max-height: 86vh; padding: 1.2rem 1.6rem 1.4rem; background: #0e1526; color: #dfe8f5; border: 1px solid #243049; }
-  dialog::backdrop { background: #070b1699; }
-  dialog h2 { margin: 0 0 .8rem; font-size: 1.4rem; font-weight: 600; }
-  dialog h3 { margin: 1.2rem 0 .4rem; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: #7f8da6; }
-  dialog label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .15rem 0; cursor: pointer; }
-  dialog select { font: inherit; background: #070b16; color: inherit; border: 1px solid #243049; }
-  dialog p { margin: .3rem 0; font-size: .85rem; color: #a9b8d0; }
-  dialog a { color: #e8c27a; }
-  dialog .buttons { display: flex; gap: .8rem; flex-wrap: wrap; }
-  #list { position: fixed; top: 44px; left: 16px; margin: 0; padding: .5rem .9rem .6rem; min-width: 7.5rem; background: #e9dcbd; color: #2c2118; font: .95rem/1.3 Georgia, "Times New Roman", serif; transform: rotate(-1.2deg); box-shadow: 0 3px 12px #0008; pointer-events: none; }
-  #list[hidden] { display: none; }
-  #list h2 { margin: 0; font: inherit; font-size: .85rem; color: #6b5540; }
-  #list ul { margin: 0; padding: 0; list-style: none; }
-  #list li { width: fit-content; background: linear-gradient(#8a1f14, #8a1f14) 0 55% / 0 2px no-repeat; }
-  #list li.village { width: auto; display: flex; justify-content: space-between; gap: .8rem; margin-top: .25rem; background: none; font-size: .8rem; color: #6b5540; }
-  /* At a window the list shrinks to this village, so as not to cover the room. */
-  #list.atWindow li:not(.here) { display: none; }
-  #list li.done { color: #7d6a54; background-size: 100% 2px; transition: background-size .35s ease-out; }
-  #keys { bottom: 12px; left: 16px; }
-  #credit { bottom: 12px; right: 16px; font-size: 12px; color: #a9b8d0; }
-  @media (max-width: 84rem) { #keys { bottom: 34px; } }
-  #clock { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); font: 1.4rem/1.3 Georgia, serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000a; pointer-events: none; }
-  #note { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); width: max-content; max-width: 90vw; text-align: center; font: italic 1.1rem/1.4 Georgia, serif; text-shadow: 0 1px 4px #000, 0 0 12px #000a; pointer-events: none; opacity: 0; transition: opacity .6s; }
-  #note.shown { opacity: 1; }
-  #morning { position: fixed; inset: 0; display: grid; place-content: center; background: #070b1659; transition: opacity 1s; }
-  #morning[hidden] { display: none; }
-  #card { background: #e9dcbd; color: #2c2118; font: 1.1rem/1.5 Georgia, "Times New Roman", serif; padding: 1.4rem 2.2rem 1.6rem; min-width: 19rem; max-width: 24rem; text-align: center; box-shadow: 0 8px 40px #000a; }
-  #card h2 { margin: 0 0 .2rem; font-size: 1.7rem; font-weight: 600; }
-  #card p { margin: .3rem 0 .8rem; }
-  #card dl { display: grid; grid-template-columns: 1fr auto; gap: .15rem 1.5rem; margin: 0 0 1rem; text-align: left; font-variant-numeric: tabular-nums; }
-  #card dd { margin: 0; text-align: right; }
-  #card button { font: inherit; padding: .35rem 1.3rem; background: #8a1f14; color: #f6ead0; border: 0; cursor: pointer; }
-  #card button:focus-visible { outline: 2px solid #2c2118; outline-offset: 3px; }
-  @media (prefers-reduced-motion: reduce) { #cover { transition: none; } }
-</style>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link data-trunk rel="css" href="ui.css" />
+<link data-trunk rel="copy-file" href="logo.svg" />
+<link data-trunk rel="copy-dir" href="fonts" />
+<script data-trunk src="kit.js"></script>
+<script data-trunk src="ui.js"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const element = (id) => document.getElementById(id);
@@ -67,7 +20,8 @@
     const cover = element("cover");
     cover.classList.remove("gone");
     cover.replaceChildren();
-    add("h1", { textContent: title });
+    add("div", { innerHTML: YuleCat.mark(150) });
+    add("h1", { textContent: title, className: title === "Yule Cat" ? "title" : "title long" });
     add("p", { textContent: text });
     if (trailer) add("video", { src: "trailer.mp4", poster: "trailer.jpg", autoplay: !calm, muted: true, loop: true, controls: true, playsInline: true })
       .setAttribute("aria-label", "The Yule Cat running over the snow and looking in at a window");
@@ -121,12 +75,63 @@
   // The settings panel. The night stands still while it is open.
   const settingsOpen = () => element("settings").open;
   function openSettings() {
-    if (!window.yulecat.loaded || settingsOpen()) return;
+    if (!window.yulecat.loaded || settingsOpen() || menuOpen()) return;
     element("settings").showModal();
     window.ambience?.(false);
   }
+  // The splash screen, where the kind of night is chosen. The cat waits behind it.
+  let free = params.get("mode") === "free";
+  let played = false;
+  let menuHeld = { a: true, move: 0 };
+  const menuOpen = () => !element("menu").hidden;
+  const modes = () => [...element("menu").querySelectorAll("button")];
+  function openMenu() {
+    element("morning").hidden = true;
+    clearTimeout(ending);
+    ending = null;
+    element("menu").hidden = false;
+    element("open").hidden = true;
+    window.ambience?.(false);
+    menuHeld = { a: true, move: 0 };
+    modes()[free ? 1 : 0].focus({ preventScroll: true });
+  }
+  function begin(isFree) {
+    free = isFree;
+    element("menu").hidden = true;
+    element("open").hidden = false;
+    element("view").focus();
+    // The first night is already laid out; after that, start a new one.
+    if (played) wanted = true;
+    else note(task(), 9);
+    played = true;
+  }
+  // A gamepad has no focus of its own: the stick or d-pad moves it, and A picks
+  // as it is let go, so that the press does not also make the cat pounce.
+  function menuPad() {
+    const p = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected && p.mapping === "standard");
+    if (!p) return;
+    const down = (i) => p.buttons[i]?.pressed;
+    const move = down(13) || down(15) || p.axes[1] > 0.5 || p.axes[0] > 0.5 ? 1
+      : down(12) || down(14) || p.axes[1] < -0.5 || p.axes[0] < -0.5 ? -1 : 0;
+    if (move && !menuHeld.move) modes()[move > 0 ? 1 : 0].focus();
+    const a = down(0);
+    const picked = !a && menuHeld.a === "pressed";
+    menuHeld = { a: a ? (menuHeld.a === true ? true : "pressed") : false, move };
+    if (picked && modes().includes(document.activeElement)) document.activeElement.click();
+  }
+  addEventListener("keydown", (event) => {
+    const step = { ArrowUp: 0, KeyW: 0, ArrowLeft: 0, KeyA: 0, ArrowDown: 1, KeyS: 1, ArrowRight: 1, KeyD: 1 }[event.code];
+    if (menuOpen() && step !== undefined) {
+      event.preventDefault();
+      modes()[step].focus();
+    }
+  });
   let startHeld = false;
   function paused() {
+    if (menuOpen()) {
+      menuPad();
+      return true;
+    }
     // Start on a gamepad opens and closes it.
     const down = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.connected && p.buttons[9]?.pressed);
     if (down && !startHeld) settingsOpen() ? element("settings").close() : openSettings();
@@ -169,6 +174,13 @@
     // Keys go back to the cat.
     element("settings").addEventListener("close", () => element("view").focus());
     element("resume").addEventListener("click", () => element("settings").close());
+    element("leave").addEventListener("click", () => {
+      element("settings").close();
+      openMenu();
+    });
+    element("modes").addEventListener("click", openMenu);
+    element("timed").addEventListener("click", () => begin(false));
+    element("free").addEventListener("click", () => begin(true));
     element("full").hidden = !document.fullscreenEnabled;
     element("full").addEventListener("click", () => {
       if (document.fullscreenElement) document.exitFullscreen();
@@ -178,12 +190,14 @@
   function pad() {
     const p = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected && p.mapping === "standard");
     if (!p) return new Float32Array();
+    ui.pad(p);
     const button = (i) => p.buttons[i]?.value ?? 0;
     return new Float32Array([...p.axes.slice(0, 4), button(0), Math.max(button(1), button(6)), button(7), button(2), button(3), button(5)]);
   }
   // The list of names: only ever who, and never which child that is.
   function names(list) {
     const ul = element("names");
+    const crossed = [];
     const shown = new Map([...ul.children].map((li) => [li.dataset.name, li]));
     let here = false; // whether the names now being read are of this village
     ul.replaceChildren(...list.split("\n").filter(Boolean).map((line) => {
@@ -200,12 +214,18 @@
       const li = shown.get(name) ?? document.createElement("li");
       li.textContent = li.dataset.name = name;
       li.classList.toggle("here", here);
+      // Only a name seen waiting and now done was scared just now.
+      if (done && li.dataset.done === "no") crossed.push(name);
+      li.dataset.done = done ? "yes" : "no";
       requestAnimationFrame(() => li.classList.toggle("done", done));
       return li;
     }));
     element("list").hidden = list === "";
+    const tally = ui.list(list);
+    for (const name of crossed) ui.banner(name, tally.all - tally.done);
   }
-  const task = "Twelve children in six villages have nothing new to wear. Follow the orange lights, and scare them before the sun is up.";
+  const task = () => "Twelve children in six villages have nothing new to wear. Follow the far lights" +
+    (free ? " and scare them. There is no hurry." : ", and scare them before sunrise.");
   let noteGone = 0;
   function note(text, long = 2.5) {
     element("note").textContent = text;
@@ -214,6 +234,7 @@
     noteGone = setTimeout(() => element("note").classList.remove("shown"), long * 1000);
   }
   function hour(minutes) {
+    ui.sun(minutes, free);
     const two = (n) => String(Math.floor(n)).padStart(2, "0");
     element("clock").textContent = effects.figures ? `${two(minutes / 60)}:${two(minutes % 60)}` : "";
   }
@@ -222,16 +243,22 @@
   let wanted = false;
   let held = true;
   function morning(scared, of, toSpare, grace, score) {
+    // Only timed nights have a score to keep.
     let best = 0;
     try { best = Number(localStorage.getItem("best")) || 0; } catch {}
-    try { localStorage.setItem("best", String(Math.max(best, score))); } catch {}
+    if (!free) try { localStorage.setItem("best", String(Math.max(best, score))); } catch {}
     const missed = of - scared;
     element("verdict").textContent = missed === 0
       ? "Every child on the list has something new to wear."
-      : `${missed === 1 ? "One child wakes" : `${missed} children wake`} up to Christmas with nothing new to wear.`;
-    const spare = toSpare >= 60 ? `${Math.floor(toSpare / 60)} h ${toSpare % 60} min` : `${toSpare} min`;
-    const rows = [["Children scared", `${scared} of ${of}`], ["Time to spare", missed ? "none" : spare],
-      ["Grace", `${grace} of 100`], ["Score", score], [score > best ? "Your best night yet" : "Best night", Math.max(best, score)]];
+      : `${missed === 1 ? "One child wakes" : `${ui.spell(missed)} children wake`} on Christmas morning with nothing new to wear.`;
+    ui.morning(scared, of);
+    const spare = toSpare >= 60 ? `${Math.floor(toSpare / 60)} h ${toSpare % 60} m` : `${toSpare} m`;
+    const rows = [["Children scared", `${scared} of ${of}`], ["Grace", grace]];
+    if (!free) {
+      rows.splice(1, 0, ["Time to spare", missed ? "None" : spare]);
+      rows.push(["Score", score], [score > best ? "Your best night yet" : "Best night", Math.max(best, score)]);
+    }
+    element("dawn").textContent = free ? "The list is done" : "Christmas morning";
     element("tally").replaceChildren(...rows.flatMap(([what, much]) => ["dt", "dd"].map((tag, i) => {
       const cell = document.createElement(tag);
       cell.textContent = i ? much : what;
@@ -257,42 +284,43 @@
     ending = null;
     element("morning").hidden = true;
     element("view").focus();
-    note(task, 7);
+    note(task(), 7);
     return true;
   }
   addEventListener("DOMContentLoaded", () => element("again").addEventListener("click", () => { wanted = true; }));
-  const hints = {
-    out: "WASD or a gamepad to run · Shift to sprint · Space to jump, or hold it standing still to pounce · S to sit · C to creep · R to roar · drag to look · creep up to a lit window to look in",
-    window: "Mouse or A and D to look · Space or click to hiss · E to tap the glass · M to meow · R to roar · S to slink away",
-  };
-  let where = null;
   // What the game calls; see crates/game/src/page.rs.
   window.yulecat = {
     param: (name) => params.get(name) ?? undefined,
     on: (name) => effects[name],
     quality,
     paused,
+    free: () => free,
     pad,
     names,
     mood: (...state) => window.ambience?.(effects.sound, ...state),
     note,
+    grace: (left, why) => ui.grace(left, why),
     hour,
     morning,
     again,
     sound: (name) => { if (effects.sound) window.playSound(name); },
     atWindow: (is) => {
-      const now = is ? "window" : "out";
-      if (now !== where) element("keys").textContent = hints[where = now];
+      ui.atWindow(is);
       element("list").classList.toggle("atWindow", is);
+      document.body.classList.toggle("atWindow", is);
     },
     moment: () => Math.floor(Math.random() * 1e6),
     hud: (text) => { if (effects.hud) element("hud").textContent = text; },
     ready: () => {
       element("cover").classList.add("gone");
-      element("open").hidden = false;
-      element("view").focus();
       window.yulecat.loaded = performance.now();
-      if (!params.has("bench")) note(task, 9);
+      // Addresses that drive the game by themselves go straight in.
+      if (params.has("bench")) {
+        element("open").hidden = false;
+        element("view").focus();
+        played = true;
+      } else if (params.has("auto") || params.has("mode")) begin(free);
+      else openMenu();
     },
     report: (json) => {
       const result = { browser: navigator.userAgent, query: location.search, loaded: Math.round(window.yulecat.loaded), away, ...JSON.parse(json) };
@@ -321,16 +349,34 @@
 <body>
 <div id="frame"><canvas id="view" tabindex="0"></canvas></div>
 <div id="hud"></div>
-<button id="open" hidden>Settings</button>
-<div id="list" hidden><h2>On the list</h2><ul id="names"></ul></div>
-<div id="clock"></div>
-<div id="keys"></div>
-<div id="note" role="status"></div>
-<div id="credit">Terrain from ÍslandsDEM, © Landmælingar Íslands, CC BY 4.0, modified</div>
-<div id="morning" hidden><div id="card" role="dialog" aria-labelledby="dawn"><h2 id="dawn">Christmas morning</h2><p id="verdict"></p><dl id="tally"></dl><button id="again">Another night</button></div></div>
-<dialog id="settings" aria-labelledby="paused">
+<div id="head">
+  <div class="left">
+    <div id="sun"><ol id="stick" aria-hidden="true"></ol><p id="hours" class="sheet"></p></div>
+    <div id="clock" class="sheet stitched"></div>
+    <div id="list" class="bok" hidden><h2>Nothing new to wear</h2><ul id="names"></ul></div>
+  </div>
+  <div class="right">
+    <p id="objective" class="sheet"></p>
+    <div id="window"><i></i><p id="near" class="sheet"></p></div>
+    <button id="open" class="quiet" hidden>Pause</button>
+  </div>
+</div>
+<div id="foot">
+  <div class="corners">
+    <div><div id="lost" class="sheet" role="status"></div><div id="grace" class="sheet"><span id="left" class="stitched">100</span> Grace</div></div>
+    <div class="middle"><div id="banner" class="bok sheet" role="status"></div><div id="note" class="sheet" role="status"></div></div>
+    <div id="knit" class="sheet"><div id="mitten"></div><p id="count"></p></div>
+  </div>
+  <div id="keys"></div>
+</div>
+<div id="morning" class="spread" hidden><div id="card" role="dialog" aria-labelledby="dawn">
+  <div class="page"><div class="plate" id="ending"></div><h2 id="dawn">Christmas morning</h2><p id="verdict"></p></div>
+  <div class="side"><dl id="tally"></dl><div class="choices"><button id="again">Another night</button><button id="modes" class="quiet">Leave</button></div></div>
+</div></div>
+<dialog id="settings" class="bok" aria-labelledby="paused">
   <h2 id="paused">Paused</h2>
-  <div class="buttons"><button id="resume" autofocus>Back to the night</button><button id="full">Full screen</button></div>
+  <div class="buttons"><button id="resume" autofocus>Back to the night</button><button id="full" class="quiet">Full screen</button><button id="leave" class="quiet">Leave</button></div>
+  <div class="columns"><div>
   <h3>Sound</h3>
   <label>Sound <input type="checkbox" id="sound"></label>
   <label>Volume <input type="range" id="volume" min="0" max="100" step="5"></label>
@@ -340,17 +386,50 @@
   <label>Motion blur <input type="checkbox" id="blur"></label>
   <label>Clock <input type="checkbox" id="figures"></label>
   <label>Speed and frame rate <input type="checkbox" id="hud-on"></label>
-  <h3>Keys</h3>
-  <p>Outside: WASD or arrows to run, Shift to sprint, Space to jump or pounce, C to creep, S to sit, R to roar, drag to look, scroll to zoom.</p>
-  <p>At a window: mouse or A and D to look, Space or click to hiss, E to tap, M to meow, R to roar, S to leave.</p>
-  <p>Gamepads work too; Start opens this panel. Esc or P does from the keyboard.</p>
+  </div><div>
+  <h3>Controls</h3>
+  <table><tr><th>Out in the snow</th><th>Keyboard</th><th>Gamepad</th></tr>
+<tr><td>Prowl</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td><kbd>L</kbd></td></tr>
+<tr><td>Run</td><td><kbd>Shift</kbd></td><td><kbd>RT</kbd></td></tr>
+<tr><td>Creep</td><td><kbd>C</kbd></td><td><kbd>B</kbd><kbd>LT</kbd></td></tr>
+<tr><td>Jump, pounce</td><td><kbd>Space</kbd></td><td><kbd>A</kbd></td></tr>
+<tr><td>Sit</td><td><kbd>S</kbd></td><td><kbd>L ↓</kbd></td></tr>
+<tr><td>Roar</td><td><kbd>R</kbd></td><td><kbd>Y</kbd></td></tr>
+<tr><td>Look, zoom</td><td><kbd>Drag</kbd><kbd>Scroll</kbd></td><td><kbd>R</kbd></td></tr>
+  <tr><th colspan="3">At a window</th></tr>
+<tr><td>Look about</td><td><kbd>Mouse</kbd><kbd>A</kbd><kbd>D</kbd></td><td><kbd>L</kbd><kbd>R</kbd></td></tr>
+<tr><td>Hiss</td><td><kbd>Space</kbd><kbd>Click</kbd></td><td><kbd>A</kbd></td></tr>
+<tr><td>Tap the glass</td><td><kbd>E</kbd></td><td><kbd>X</kbd></td></tr>
+<tr><td>Meow</td><td><kbd>M</kbd></td><td><kbd>RB</kbd></td></tr>
+<tr><td>Roar</td><td><kbd>R</kbd></td><td><kbd>Y</kbd></td></tr>
+<tr><td>Leave</td><td><kbd>S</kbd></td><td><kbd>L ↓</kbd></td></tr>
+  </table>
+  <p>Esc, P or Start pauses.</p>
+  </div></div>
   <h3>Credits</h3>
   <p>Terrain from <a href="https://www.lmi.is/" target="_blank" rel="noopener">ÍslandsDEM v1.0</a>, © Landmælingar Íslands (National Land Survey of Iceland), licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modified: cut to Snæfellsnes, spikes and missing data set to sea level, and heights rounded to 2.5 cm.</p>
   <p>Villages and farms are placed by the game and are not a map of the real buildings.</p>
-  <p>Built with <a href="https://bevy.org/" target="_blank" rel="noopener">Bevy</a>. Sounds and music are made in your browser.</p>
+  <p>Set in Grenze Gotisch and Old Standard, under the <a href="fonts/OFL.txt" target="_blank" rel="noopener">SIL Open Font License</a>. Built with <a href="https://bevy.org/" target="_blank" rel="noopener">Bevy</a>. Sounds and music are made in your browser.</p>
   <p><a href="licenses.txt" target="_blank">Licence notices for the libraries</a> and <a href="licenses-rust.html" target="_blank">for Rust's standard library</a>.</p>
 </dialog>
-<noscript><style>#cover p, #cover progress, #cover small { display: none; }</style></noscript>
-<div id="cover"><h1>Yule Cat</h1><p id="stage">Loading Snæfellsnes…</p><progress id="loading" aria-labelledby="stage"></progress><small>Run with WASD or a gamepad. Creep up to the lit windows. A keyboard and mouse, or a gamepad, is needed.</small><noscript><b>This game needs JavaScript.</b></noscript></div>
+<div id="menu" class="spread" hidden role="dialog" aria-labelledby="title" aria-describedby="premise">
+  <div class="page">
+    <div class="plate" data-yc="scene" data-o='{"cat":true,"kid":true,"snow":true}'></div>
+    <p id="premise"><span class="initial" aria-hidden="true">O</span><span aria-hidden="true">n</span><span class="spoken">On</span> Christmas Eve the Yule Cat comes down from the mountain. It looks in at windows for children who have been given nothing new to wear. This year there are twelve.</p>
+  </div>
+  <div class="side">
+    <h1 id="title" class="title">Yule Cat</h1>
+    <ol>
+      <li>You are the cat. Follow the far lights to the villages on your list.</li>
+      <li>Creep up to a lit window and look in. Hurrying wakes people.</li>
+      <li>Find the child in patched grey. When they look at you, hiss.</li>
+    </ol>
+    <div class="choices"><button id="timed">One evening<span>Twelve minutes, from midnight to sunrise</span></button><button id="free">Free play<span>The sun never rises. Take your time.</span></button></div>
+    <p class="credit">Terrain from ÍslandsDEM, © Landmælingar Íslands, CC BY 4.0, modified</p>
+  </div>
+</div>
+<noscript><style>#cover p, #cover progress, #loom { display: none; }</style></noscript>
+<div id="cover"><div data-yc="mark" data-o='{"width":150}'></div><h1 class="title">Yule Cat</h1><div id="loom"></div><p id="stage" role="status">Loading Snæfellsnes…</p><progress id="loading" aria-labelledby="stage"></progress><p class="aside">Finish your mittens.</p><noscript><b>This game needs JavaScript.</b></noscript></div>
+<script>ui.start();</script>
 </body>
 </html>

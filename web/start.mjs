@@ -12,7 +12,10 @@ const anyway = (title, text) => new Promise((go) => say(title, text, {
     say("Yule Cat", "Loading Snæfellsnes…");
     const cover = document.getElementById("cover");
     cover.querySelector("p").id = "stage";
+    cover.querySelector("p").before(Object.assign(document.createElement("div"), { id: "loom" }));
     cover.appendChild(Object.assign(document.createElement("progress"), { id: "loading" }));
+    ui.row = -1;
+    ui.loading(0);
     go();
   },
 }));
@@ -54,6 +57,7 @@ export default () => ({
     if (!bar || !total) return;
     const share = Math.min(current / total, 1);
     bar.value = share;
+    ui.loading(share);
     document.getElementById("stage").textContent = `Loading Snæfellsnes… ${Math.floor(share * 100)}%`;
   },
   onSuccess: () => {

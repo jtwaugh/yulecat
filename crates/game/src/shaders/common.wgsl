@@ -32,11 +32,14 @@ struct Frame {
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 
-const SNOW_LIT = vec3(0.50, 0.63, 0.84);
-const SNOW_SHADE = vec3(0.045, 0.085, 0.20);
-const MOONLIGHT = vec3(0.62, 0.74, 0.95);
-const LAMPLIGHT = vec3(1.0, 0.56, 0.20);
-const AURORA = vec3(0.10, 0.85, 0.42);
+// The palette of web/ui.css, as it has to be before finish() to come out right.
+const NIGHT = vec3(0.038, 0.063, 0.112);
+const NIGHT_FAR = vec3(0.082, 0.134, 0.233);
+const SNOW_LIT = vec3(0.58, 0.72, 0.88);
+const SNOW_SHADE = vec3(0.060, 0.100, 0.190);
+const MOONLIGHT = vec3(0.68, 0.78, 0.92);
+const LAMPLIGHT = vec3(1.0, 0.57, 0.12);
+const AURORA = vec3(0.16, 0.34, 0.56); // what the night sky sheds on things: no green in this one
 // South-south-east: at midwinter this far north the sun barely clears the south.
 const SUNWARD = vec2(0.342, 0.940);
 
@@ -49,7 +52,7 @@ fn dawn() -> vec4<f32> {
         smoothstep(480.0, 545.0, m), smoothstep(550.0, 609.0, m));
 }
 
-// How much of the night's own lights are left: aurora and stars.
+// How much of the night's own lights are left: stars.
 fn dark() -> f32 {
     return 1.0 - smoothstep(420.0, 523.0, frame.hour.x);
 }
@@ -94,11 +97,10 @@ fn noise(p: vec2<f32>) -> vec3<f32> {
 // Sky without stars. Distant land fades into this too.
 fn sky_base(dir: vec3<f32>) -> vec3<f32> {
     let up = max(dir.y, 0.0);
-    var colour = mix(vec3(0.060, 0.105, 0.175), vec3(0.008, 0.016, 0.045), smoothstep(0.0, 0.55, up));
-    colour += AURORA * 0.028 * exp(-up * 4.0) * dark();
-    let near_moon = max(dot(dir, frame.moon.xyz), 0.0);
+    // Cut paper: three flat sheets, the palest behind the hills.
+    var colour = mix(NIGHT_FAR, mix(NIGHT_FAR, NIGHT, 0.55), smoothstep(0.110, 0.113, up));
+    colour = mix(colour, NIGHT, smoothstep(0.270, 0.274, up));
     let day = dawn();
-    colour += MOONLIGHT * (0.05 * pow(near_moon, 12.0) + 0.16 * pow(near_moon, 220.0)) * (1.0 - day.y);
     // Morning, from the south-south-east.
     let toward = 0.5 + 0.5 * dot(dir.xz / max(length(dir.xz), 0.0001), SUNWARD);
     colour += vec3(0.035, 0.11, 0.27) * day.x * exp(-up * 7.0) * pow(toward, 4.0);
@@ -107,19 +109,6 @@ fn sky_base(dir: vec3<f32>) -> vec3<f32> {
     colour = mix(colour, vec3(0.78, 0.40, 0.42), day.z * exp(-up * 6.0) * pow(toward, 2.0) * 0.75);
     colour += vec3(0.85, 0.45, 0.12) * day.w * exp(-up * 9.0) * pow(toward, 8.0);
     return colour;
-}
-
-// The haze that glows around the lit window, for what lies further off than it.
-fn halo(dir: vec3<f32>, distance: f32) -> vec3<f32> {
-    let to = frame.pane.xyz - frame.camera.xyz;
-    let along = dot(to, dir);
-    if frame.pane.w <= 0.0 || frame.out.w > 0.5 || along < 0.0 || distance < along - 1.5 {
-        return vec3(0.0);
-    }
-    let far = length(to);
-    let faces = smoothstep(-0.1, 0.5, -dot(to, frame.out.xyz) / far);
-    let miss = length(to - dir * along) / (1.1 + far * 0.012);
-    return LAMPLIGHT * frame.pane.w * faces * 0.30 * exp(-miss * 1.6);
 }
 
 // Lamplight that falls out through the window on to a point outside. The lamp,
@@ -151,7 +140,7 @@ fn with_fog(colour: vec3<f32>, dir: vec3<f32>, distance: f32) -> vec3<f32> {
     let lit = mix(colour * (1.0 + 0.7 * day.y), colour * vec3(1.45, 1.25, 1.4) + vec3(0.02, 0.005, 0.012), day.z * 0.7);
     // The air clears as it lightens, so the mountains stand against the sky.
     let amount = (1.0 - exp(-pow(distance / 19000.0, 1.3))) * (1.0 - 0.35 * day.y);
-    return mix(lit, sky_base(vec3(dir.x, max(dir.y, 0.02), dir.z)), amount) + halo(dir, distance);
+    return mix(lit, sky_base(vec3(dir.x, max(dir.y, 0.02), dir.z)), amount);
 }
 
 // Flat painted steps of light with softened joins.

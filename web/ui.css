@@ -1,0 +1,193 @@
+/* The Yule Cat design system on the game's own screens. Three grounds: outside
+   at night (the default), inside a room, and the printed book. */
+@font-face { font-family: "Grenze Gotisch"; font-weight: 600; src: url(fonts/GrenzeGotisch-SemiBold.woff2) format("woff2"); }
+@font-face { font-family: "Old Standard TT"; font-weight: 400; src: url(fonts/OldStandard-Regular.woff2) format("woff2"); }
+@font-face { font-family: "Old Standard TT"; font-weight: 400; font-style: italic; src: url(fonts/OldStandard-Italic.woff2) format("woff2"); }
+@font-face { font-family: "Old Standard TT"; font-weight: 700; src: url(fonts/OldStandard-Bold.woff2) format("woff2"); }
+@font-face { font-family: "Yule Stitch"; src: url(fonts/YuleStitch-Regular.woff2) format("woff2"); }
+
+:root {
+  color-scheme: dark;
+  --lamp: #f3bd4a; --cat: #0c0b0e; --cat-fold: #2d2a33;
+  --yarn-white: #ece8dc; --yarn-grey: #959a99; --yarn-brown: #75503a; --yarn-black: #242127; --yarn-yellow: #c79a2b;
+  --yarn-lichen: #a4602f; --yarn-green: #64764a; --yarn-indigo: #33598a; --yarn-red: #d43a3c;
+  --night: #17253d; --night-far: #2f4668; --snow: #eef3f4; --snow-shade: #a9bccb;
+  --turf: #4c5534; --driftwood: #6e4433; --driftwood-light: #d2a878; --skin: #e5b795;
+  --font-carved: "Grenze Gotisch", "UnifrakturCook", serif;
+  --font-printed: "Old Standard TT", "Times New Roman", serif;
+  --font-knitted: "Yule Stitch", "Courier New", monospace;
+  --st-1: 5px; --st-2: 10px; --st-3: 20px; --st-4: 30px; --st-6: 50px; --st-8: 80px;
+  --worn: 4px;
+  --paper: 4px 5px 0 #0c0b0e59;
+  --pressed: inset 0 3px 0 #0c0b0e59;
+}
+:root, .uti {
+  --ground: #17253d; --ground-raised: #1e3050; --ink: #eef2f0; --ink-muted: #b4c4d2; --line: #7f96b0; --focus: #f3bd4a;
+}
+.bok {
+  --ground: #dbe3e4; --ground-raised: #f0f4f3; --ink: #1a191c; --ink-muted: #474d50; --line: #6c777a; --focus: #1a191c;
+  color-scheme: light;
+}
+
+*, ::before, ::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink); font: 400 20px/1.4 var(--font-printed); }
+svg { display: block; }
+[hidden] { display: none !important; }
+h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
+.title { font: 600 clamp(56px, 11vh, 104px)/.95 var(--font-carved); }
+.title.long { font-size: 40px; line-height: 1.05; }
+.aside { font: italic 400 20px/1.4 var(--font-printed); color: var(--ink-muted); }
+.stitched { font: 400 36px/1.1 var(--font-knitted); }
+#frame { position: fixed; inset: 0; }
+#view { display: block; outline: none; touch-action: none; }
+
+/* Buttons: things on a farm that a hand would press. None here is red, as none
+   of them makes any clothes. */
+button { font: 700 20px/1.2 var(--font-printed); min-height: 50px; padding: 10px 24px 12px; border: 2px solid var(--line); border-radius: var(--worn); background: var(--ground-raised); color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button:active { box-shadow: var(--pressed); padding: 12px 24px 10px; }
+button.quiet { background: none; border-color: transparent; text-decoration: underline 2px; text-underline-offset: 4px; }
+button span { display: block; font-weight: 400; font-size: 17px; }
+:is(button, a, input, select):focus-visible, #menu button:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* A page of the book: one plate in an ink frame, and a few lines under it. */
+.page { width: min(560px, 100%); padding: clamp(20px, 4vh, 40px); background: #dbe3e4; color: #1a191c; box-shadow: var(--paper); display: grid; gap: var(--st-3); font-size: 22px; line-height: 1.4; }
+.plate { border: 3px solid #1a191c; overflow: hidden; }
+.plate svg { width: 100%; height: auto; }
+.initial { float: left; font: 600 92px/.72 var(--font-carved); padding: 4px 10px 0 0; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.spread { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 440px); gap: var(--st-6); align-items: center; justify-content: safe center; align-content: safe center; padding: var(--st-4); overflow: auto; }
+
+/* While it loads, and when it cannot. */
+#cover { position: fixed; inset: 0; z-index: 3; display: grid; align-content: safe center; justify-items: center; gap: var(--st-3); padding: var(--st-4); overflow: auto; text-align: center; background: var(--ground); }
+#cover.gone { display: none; }
+#cover p { max-width: 34em; }
+#cover video { width: min(40rem, 90vw); border: 3px solid var(--yarn-black); }
+#cover small { max-width: 34em; font-size: 17px; color: var(--ink-muted); overflow-wrap: anywhere; }
+#cover progress { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#loom svg { height: min(26vh, 250px); width: auto; }
+
+/* Title. */
+#menu { position: fixed; inset: 0; z-index: 2; background: var(--ground); }
+#menu .side { display: grid; gap: var(--st-4); }
+#menu ol { padding-left: 1.2em; display: grid; gap: var(--st-2); }
+#menu ol::marker, #menu li::marker { font-weight: 700; }
+.choices { display: grid; gap: 26px; }
+#menu .choices button { text-align: left; }
+.credit { font-size: 17px; line-height: 1.3; color: var(--ink-muted); }
+
+/* Morning. */
+#morning { position: fixed; inset: 0; z-index: 1; background: var(--ground); }
+#card { display: contents; }
+#morning .side { display: grid; gap: var(--st-4); }
+#morning h2 { font: 600 40px/1.05 var(--font-carved); }
+#tally { display: grid; grid-template-columns: 1fr auto; gap: var(--st-2) var(--st-4); align-items: baseline; }
+#tally dd { text-align: right; font: 400 28px/1.1 var(--font-knitted); }
+
+/* Over play: a corner each, and nothing in the middle. */
+#head, #foot { position: fixed; left: 0; right: 0; pointer-events: none; }
+#head { top: 0; padding: 30px 30px 0; display: flex; justify-content: space-between; align-items: flex-start; gap: var(--st-4); }
+#head .left { display: grid; gap: var(--st-3); justify-items: start; }
+#head .right { display: grid; grid-template-columns: minmax(0, 21em) auto; column-gap: var(--st-3); align-items: start; text-align: right; }
+#foot { bottom: 0; }
+#foot .corners { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: end; gap: var(--st-3); padding: 0 30px var(--st-3); }
+.sheet:empty, #keys:empty, #mitten:empty, #knit:has(#count:empty), #sun:has(#stick:empty), #window:has(#near:empty) { display: none; }
+.sheet { background: var(--ground); color: var(--ink); padding: var(--st-1) var(--st-2) 7px; }
+body:has(#menu:not([hidden]), #cover:not(.gone), #morning:not([hidden]), #settings[open]) :is(#head, #foot, #hud) { visibility: hidden; }
+
+/* The night, as a tally stick: hours gone are notched, the last is sunrise. */
+#stick { list-style: none; display: flex; height: 46px; width: max-content; box-shadow: var(--paper); border-radius: var(--worn); }
+#stick li { width: 32px; display: grid; place-items: center; background: var(--driftwood-light); color: var(--yarn-black); font: 700 20px/1 var(--font-printed); border-right: 2px solid #24212766; }
+#stick li:first-child { border-radius: var(--worn) 0 0 var(--worn); }
+#stick .cut { clip-path: polygon(0 0, 22% 0, 50% 42%, 78% 0, 100% 0, 100% 100%, 0 100%); padding-top: 18px; font-size: 17px; }
+#stick .now { width: 44px; background: var(--yarn-black); color: var(--lamp); }
+#stick .last { width: 64px; background: var(--cat); border: 0; border-radius: 0 var(--worn) var(--worn) 0; }
+#sun p { width: max-content; margin-top: var(--st-1); }
+
+/* Who has nothing new to wear: a leaf from the book. */
+#list { width: 270px; padding: var(--st-2) var(--st-3) var(--st-3); background: var(--ground); color: var(--ink); box-shadow: var(--paper); font-size: 18px; line-height: 1.3; }
+#list h2 { font: 600 28px/1.1 var(--font-carved); }
+#list ul { list-style: none; }
+#list li { display: inline-block; margin-right: 12px; background: linear-gradient(var(--ink) 0 0) 0 55% / 0 2px no-repeat; }
+#list li.village { display: flex; justify-content: space-between; gap: var(--st-1, 8px); white-space: nowrap; margin: 7px 0 0; background: none; font-size: 17px; font-style: italic; color: var(--ink-muted); }
+#list li.village.next { font-style: normal; font-weight: 700; color: var(--ink); }
+#list li.done { color: var(--ink-muted); background-size: 100% 2px; transition: background-size .5s steps(4); }
+/* At a window the list shrinks to this village, so as not to cover the room. */
+#list.atWindow li:not(.here) { display: none; }
+
+/* How near the next house is, as they would see it from inside. */
+#window { width: 150px; }
+#window i { display: grid; place-items: center; height: 118px; overflow: hidden; background: var(--night); border: 9px solid var(--driftwood); }
+#window.near i, #window.here i { background: var(--snow-shade); }
+#objective { padding: 7px var(--st-2) 9px; justify-self: end; width: fit-content; text-wrap: pretty; }
+#open { grid-column: 1 / -1; justify-self: end; margin-top: var(--st-2); pointer-events: auto; background: var(--ground); }
+#open:not(:hover, :focus-visible) { border-color: transparent; }
+
+/* Grace is counted in stitches; the mitten grows a few rows with each child. */
+#grace { display: flex; align-items: baseline; gap: var(--st-2); width: max-content; font-weight: 700; }
+#lost { visibility: hidden; margin-bottom: var(--st-2); width: max-content; max-width: 100%; }
+#lost.hit { animation: lost 2.6s step-end; }
+@keyframes lost { 0% { visibility: visible; } 100% { visibility: hidden; } }
+#knit { justify-self: end; display: grid; justify-items: center; gap: var(--st-1); }
+#count { white-space: nowrap; font-size: 17px; font-weight: 700; display: flex; align-items: baseline; gap: 6px; }
+#count b { font: 400 28px/1 var(--font-knitted); }
+#note { max-width: 34em; text-align: center; display: none; }
+#note.shown { display: block; }
+
+/* A name crossed off. Cut in, held, cut out, and low down: the room is the thing to see. */
+#banner { display: none; padding: var(--st-2) var(--st-4) 0; overflow: hidden; text-align: center; font: 600 40px/1.05 var(--font-carved); box-shadow: var(--paper); }
+#banner span { display: block; margin: var(--st-1) 0 var(--st-2); font: 400 20px/1.4 var(--font-printed); }
+#banner svg { margin: 0 calc(-1 * var(--st-4)); width: calc(100% + 2 * var(--st-4)); height: auto; }
+#banner.shown { display: block; }
+#banner.shown + #note { display: none; }
+
+/* Button prompts, on the snow at the foot of the picture, or the window sill. */
+#keys { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 16px; padding: 10px 20px 12px; background: var(--snow); color: var(--yarn-black); font-size: 17px; line-height: 1.2; }
+.atWindow #keys { background: var(--driftwood-light); border-top: 9px solid var(--driftwood); }
+#keys > span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#keys em { font-style: normal; margin-left: 3px; }
+#keys .main { font-weight: 700; }
+kbd { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px 1px; font: 700 17px/1 var(--font-printed); color: var(--yarn-black); background: var(--snow); border: 2px solid var(--yarn-black); border-radius: var(--worn); white-space: nowrap; }
+kbd.main { background: var(--yarn-black); color: var(--snow); }
+
+#hud { position: fixed; top: 0; left: 50%; transform: translateX(-50%); font-size: 17px; font-variant-numeric: tabular-nums; background: var(--ground); pointer-events: none; }
+
+/* Pause: a spread of the book. */
+dialog { width: min(1000px, 94vw); max-height: 92vh; padding: clamp(20px, 4vh, 40px); background: var(--ground); color: var(--ink); border: 0; box-shadow: var(--paper); }
+dialog::backdrop { background: #0c0b0e59; }
+dialog h2 { font: 600 40px/1.05 var(--font-carved); }
+dialog h3 { font: 600 28px/1.1 var(--font-carved); margin: var(--st-3) 0 var(--st-1); }
+dialog .buttons { display: flex; flex-wrap: wrap; gap: var(--st-2) 26px; margin-top: var(--st-3); }
+dialog .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 var(--st-6); }
+dialog label { display: flex; justify-content: space-between; align-items: center; gap: var(--st-3); min-height: 40px; cursor: pointer; }
+dialog p { font-size: 17px; margin-top: var(--st-2); max-width: 34em; }
+dialog a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+dialog table { width: 100%; border-collapse: collapse; font-size: 18px; }
+dialog th { text-align: left; }
+dialog th[colspan] { padding-top: var(--st-3); }
+dialog td, dialog th { padding: 4px 0; border-bottom: 2px solid var(--line); }
+dialog kbd { margin-right: 4px; background: var(--ground-raised); }
+select { font: 700 18px/1.2 var(--font-printed); min-height: 40px; padding: 4px 10px; background: var(--ground-raised); color: inherit; border: 2px solid var(--line); border-radius: var(--worn); }
+input[type=checkbox] { appearance: none; margin: 0; width: 28px; height: 28px; background: var(--ground-raised); border: 2px solid var(--line); border-radius: var(--worn); cursor: pointer; }
+/* A tick is a cross-stitch. */
+input[type=checkbox]:checked { border-color: var(--ink); background: linear-gradient(45deg, transparent 43%, var(--ink) 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--ink) 43% 57%, transparent 57%), var(--ground-raised); }
+input[type=range] { appearance: none; width: 180px; height: 28px; margin: 0; background: linear-gradient(var(--line) 0 0) center / 100% 2px no-repeat; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 28px; background: var(--ink); border-radius: var(--worn); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 28px; background: var(--ink); border: 0; border-radius: var(--worn); }
+
+@media (max-width: 1150px) {
+  /* Only this hour and the last, joined by plain wood. */
+  #stick li:not(.now, .last) { width: 9px; font-size: 0; padding: 0; border: 0; clip-path: none; }
+}
+@media (max-width: 860px), (max-height: 620px) {
+  #head { padding: 10px 10px 0; } #foot .corners { padding: 0 10px 10px; }
+  #window { display: none; }
+  #list { width: 220px; font-size: 16px; }
+  #list h2 { font-size: 23px; }
+  #list li.village { margin-top: 2px; font-size: 15px; }
+  /* Every village, but the names only for the one ahead. */
+  #list:not(.atWindow):has(.next) :is(li:not(.village, .next ~ *), .next ~ .village ~ li:not(.village)) { display: none; }
+}
+@media (max-width: 860px) { .spread { grid-template-columns: minmax(0, 560px); align-content: start; } }
+@media (max-height: 760px) { .spread .page { width: min(480px, 100%); font-size: 20px; } #menu .side, #morning .side { gap: var(--st-3); } #knit svg { height: 84px; width: auto; } }
+@media (prefers-reduced-motion: reduce) { #list li.done { transition: none; } }
