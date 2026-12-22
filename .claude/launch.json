@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "yulecat",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "tools/bench_server.py",
+        "8018"
+      ],
+      "port": 8018
+    }
+  ]
+}

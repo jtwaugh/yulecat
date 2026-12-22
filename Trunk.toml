@@ -1,0 +1,8 @@
+[build]
+target = "web/index.html"
+dist = "dist"
+public_url = "./"
+
+[serve]
+port = 8017
+no_autoreload = true

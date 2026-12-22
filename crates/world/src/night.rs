@@ -1,0 +1,396 @@
+//! One night on Snæfellsnes: twelve names on the list in six villages, the hours
+//! until sunrise, and how quietly it was all done.
+//!
+//! A night always ends in a result, never a game over. A child who is missed wakes
+//! up to Christmas with nothing new to wear.
+
+use crate::buildings::Kind;
+use crate::cat::{CREEP, Cat, State};
+use crate::scare::{Event, Household, Paws, Room, View};
+use crate::terrain::Terrain;
+
+/// Real seconds from midnight to sunrise.
+pub const LENGTH: f32 = 720.0;
+
+/// Sunrise at Ólafsvík on 25 December, 10:09, in minutes after midnight.
+pub const SUNRISE: f32 = 609.0;
+
+/// A lit house with a name on the list.
+pub struct Lit {
+    pub village: &'static str,
+    /// Where it stands in the buildings file.
+    pub at: [f32; 2],
+    pub room: Room,
+}
+
+const fn lit(village: &'static str, x: f32, z: f32, room: Room) -> Lit {
+    Lit { village, at: [x, z], room }
+}
+
+/// The twelve, village by village, as the list is written.
+pub const HOUSES: [Lit; 12] = [
+    lit("Ólafsvík", -4746.61, -5419.39, Room::Parlour),
+    lit("Ólafsvík", -4758.45, -5469.28, Room::Kitchen),
+    lit("Ólafsvík", -4804.78, -5540.08, Room::Parlour),
+    lit("Ólafsvík", -4699.2, -5527.61, Room::Badstofa),
+    lit("Sandur", -12807.73, -8225.44, Room::Hut),
+    lit("Sandur", -12808.53, -8191.18, Room::Hut),
+    lit("Arnarstapi", -1894.43, 9066.21, Room::Badstofa),
+    lit("Arnarstapi", -2000.55, 9083.24, Room::Kitchen),
+    lit("Hellnar", -3111.22, 11014.78, Room::Badstofa),
+    lit("Búðir", 10032.46, 3913.84, Room::Parlour),
+    lit("Grundarfjörður", 16466.48, -7128.05, Room::Badstofa),
+    lit("Grundarfjörður", 16574.4, -7088.2, Room::Kitchen),
+];
+
+/// What grace a night starts with, and what each thing costs.
+pub const GRACE: u32 = 100;
+const CRIED: u32 = 12;
+const PAIL: u32 = 4;
+const BELL: u32 = 6;
+
+/// Milk pails by each window: metres out from the wall, and along it. A cat that
+/// creeps straight up to the glass passes between them.
+const PAILS: [[f32; 2]; 2] = [[2.2, 5.0], [13.0, -5.0]];
+
+/// How near the tail has to pass to set a pail wobbling, and the church to set its
+/// bell humming, in metres.
+const BRUSH: f32 = 2.2;
+const HUM: f32 = 17.0;
+/// The tail, in metres behind the middle of the cat.
+const TAIL: [f32; 2] = [3.0, 9.0];
+/// Faster than this the tail swings.
+const CAREFUL: f32 = CREEP * 1.15;
+/// Seconds a pail wobbles and a bell hums, before either can be set off again.
+pub const SETTLE: f32 = 6.0;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Pail {
+    pub at: [f32; 3],
+    /// Seconds since it was knocked; [`SETTLE`] or more when still.
+    pub since: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Noise {
+    Pail,
+    Bell,
+    /// The night is over.
+    Morning,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tally {
+    pub scared: u32,
+    pub of: u32,
+    /// Minutes of the night still to run when the last name was crossed off.
+    pub to_spare: u32,
+    pub grace: u32,
+    pub score: u32,
+}
+
+impl Tally {
+    fn new(scared: u32, of: u32, to_spare: u32, grace: u32) -> Self {
+        // Grace counts for as much as there is something to be graceful about.
+        let score = scared * (1000 + 2 * grace) + to_spare;
+        Self { scared, of, to_spare, grace, score }
+    }
+}
+
+pub struct Night {
+    pub homes: Vec<Household>,
+    pub pails: Vec<Pail>,
+    church: Option<[f32; 2]>,
+    bell: f32,
+    /// Real seconds gone, and how many there are.
+    pub clock: f32,
+    pub length: f32,
+    pub grace: u32,
+    /// Nothing moves the clock until the player does.
+    pub begun: bool,
+    pub over: Option<Tally>,
+    /// Since the page last listened.
+    pub noises: Vec<Noise>,
+}
+
+impl Night {
+    pub fn new(land: &Terrain, seed: u32, length: f32) -> Self {
+        let mut taken = Vec::new();
+        let mut homes = Vec::new();
+        for (i, lit) in HOUSES.iter().enumerate() {
+            let seed = seed.wrapping_add(i as u32 * 7919);
+            if let Some(mut home) = Household::on(&land.buildings, lit.at, seed, &taken) {
+                home.village = lit.village;
+                home.room = lit.room;
+                taken.extend(home.children.iter().map(|c| c.name));
+                homes.push(home);
+            }
+        }
+        let pails = homes
+            .iter()
+            .flat_map(|home| PAILS.map(|[out, along]| home.window.beside(out, along)))
+            .map(|[x, z]| Pail { at: [x, land.height(x, z), z], since: SETTLE })
+            .collect();
+        let church =
+            land.buildings.all.iter().filter(|b| b.kind == Kind::Church).map(|b| [b.x, b.z]).find(
+                |[x, z]| HOUSES.iter().any(|h| (x - h.at[0]).hypot(z - h.at[1]) < 200.0),
+            );
+        Self {
+            homes,
+            pails,
+            church,
+            bell: SETTLE,
+            clock: 0.0,
+            length: length.max(10.0),
+            grace: GRACE,
+            begun: false,
+            over: None,
+            noises: Vec::new(),
+        }
+    }
+
+    /// The hour, in minutes after midnight.
+    pub fn minutes(&self) -> f32 {
+        SUNRISE * (self.clock / self.length).clamp(0.0, 1.0)
+    }
+
+    pub fn scared(&self) -> u32 {
+        self.homes.iter().filter(|h| h.paid()).count() as u32
+    }
+
+    /// Seconds since the bell was set humming.
+    pub fn bell(&self) -> f32 {
+        self.bell
+    }
+
+    /// The house the cat is at, or failing that the nearest.
+    pub fn here(&self, x: f32, z: f32) -> usize {
+        let far = |i: &usize| {
+            let home = &self.homes[*i];
+            let [wx, _, wz] = home.window.at;
+            if home.view == View::Outside { (x - wx).hypot(z - wz) } else { -1.0 }
+        };
+        (0..self.homes.len()).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(0)
+    }
+
+    /// The cat roars out in the open. True if any house hears it.
+    pub fn hear(&mut self, x: f32, z: f32) -> bool {
+        if let Some(church) = self.church
+            && (x - church[0]).hypot(z - church[1]) < 3.0 * HUM
+        {
+            self.ring();
+        }
+        self.homes.iter_mut().fold(false, |heard, home| home.hear(x, z) || heard)
+    }
+
+    /// Moves the village on by `dt`. Call before the cat's own step. Returns what
+    /// happened at the houses, with the house it happened at.
+    pub fn step(&mut self, dt: f32, paws: Paws, keen: bool, cat: &mut Cat) -> Vec<(usize, Event)> {
+        let here = self.here(cat.at[0], cat.at[2]);
+        let over = self.over.is_some();
+        let mut events = Vec::new();
+        for (i, home) in self.homes.iter_mut().enumerate() {
+            let paws = if i == here { paws } else { Paws { gaze: home.paws.gaze, ..Paws::default() } };
+            // Only one house draws the cat in, and none once morning has come.
+            home.step(dt, paws, keen && i == here && !over, cat);
+            events.extend(home.events.drain(..).map(|e| (i, e)));
+        }
+        self.disturb(dt, cat);
+        if over {
+            return events;
+        }
+        if events.iter().any(|(_, e)| *e == Event::Cry) {
+            self.lose(CRIED);
+        }
+        if self.begun {
+            self.clock = (self.clock + dt).min(self.length);
+        }
+        // Let the last sock go up, and the cat slink away, before morning.
+        let out = self.homes.iter().all(|h| h.view == View::Outside);
+        let of = self.homes.len() as u32;
+        let all = self.scared() == of && out;
+        if all || self.clock >= self.length {
+            let to_spare = if all { (SUNRISE - self.minutes()) as u32 } else { 0 };
+            self.over = Some(Tally::new(self.scared(), of, to_spare, self.grace));
+            self.noises.push(Noise::Morning);
+        }
+        events
+    }
+
+    fn lose(&mut self, grace: u32) {
+        if self.over.is_none() {
+            self.grace = self.grace.saturating_sub(grace);
+        }
+    }
+
+    fn ring(&mut self) {
+        if self.bell >= SETTLE {
+            self.bell = 0.0;
+            self.noises.push(Noise::Bell);
+            self.lose(BELL);
+        }
+    }
+
+    /// The comedy of the near miss: nothing breaks, but it is heard.
+    fn disturb(&mut self, dt: f32, cat: &Cat) {
+        self.bell += dt;
+        let moving = !matches!(cat.state, State::Air { .. }) && cat.speed.abs() > CAREFUL;
+        let [fx, fz] = cat.forward();
+        let [x, _, z] = cat.at;
+        let mut knocked = 0;
+        for pail in &mut self.pails {
+            pail.since += dt;
+            let (dx, dz) = (pail.at[0] - x, pail.at[2] - z);
+            let back = (-(dx * fx + dz * fz)).clamp(TAIL[0], TAIL[1]);
+            let near = (dx + fx * back).hypot(dz + fz * back) < BRUSH;
+            if moving && near && pail.since >= SETTLE {
+                pail.since = 0.0;
+                knocked += 1;
+            }
+        }
+        for _ in 0..knocked {
+            self.noises.push(Noise::Pail);
+            self.lose(PAIL);
+        }
+        if moving
+            && let Some(church) = self.church
+            && (x - church[0]).hypot(z - church[1]) < HUM
+        {
+            self.ring();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cat::Drive;
+    use crate::prints::Prints;
+
+    const DT: f32 = 1.0 / 60.0;
+
+    struct Play {
+        land: Terrain,
+        night: Night,
+        cat: Cat,
+        prints: Prints,
+    }
+
+    impl Play {
+        fn new(length: f32) -> Self {
+            let land = Terrain::real();
+            let night = Night::new(&land, 7, length);
+            let cat = Cat::new(&land, -4696.0, -5125.0, 0.0);
+            Self { land, night, cat, prints: Prints::default() }
+        }
+
+        fn run(&mut self, seconds: f32, paws: Paws, keen: bool) {
+            let drive = Drive { creep: keen, forward: f32::from(u8::from(keen)), ..Drive::default() };
+            for _ in 0..(seconds / DT) as usize {
+                self.night.step(DT, paws, keen, &mut self.cat);
+                self.cat.step(DT, 0.0, drive, &self.land, &mut self.prints);
+            }
+        }
+
+        /// Stands the cat before the window of house `i`, facing it.
+        fn visit(&mut self, i: usize, out: f32) {
+            let window = self.night.homes[i].window;
+            let [x, z] = window.beside(out, 0.0);
+            self.cat = Cat::new(&self.land, x, z, window.yaw + std::f32::consts::PI);
+        }
+
+        /// Goes to each house in turn, and roars at the glass.
+        fn scare_everyone(&mut self) {
+            for i in 0..self.night.homes.len() {
+                self.visit(i, 9.0);
+                self.run(2.0, Paws::default(), true);
+                assert!(self.night.homes[i].inside(), "house {i} at {:?}", self.cat.at);
+                let gaze = self.night.homes[i].children[0].seat;
+                let gaze = [crate::scare::SEATS[gaze][0], 1.0];
+                self.run(0.1, Paws { gaze, roar: true, ..Paws::default() }, false);
+                self.run(14.0, Paws { gaze, ..Paws::default() }, false);
+                assert!(self.night.homes[i].paid(), "house {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn twelve_lit_houses_and_thirty_six_different_children() {
+        let play = Play::new(LENGTH);
+        assert_eq!(play.night.homes.len(), 12);
+        let mut names: Vec<_> =
+            play.night.homes.iter().flat_map(|h| h.children.map(|c| c.name)).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), 36);
+        let mut villages: Vec<_> = play.night.homes.iter().map(|h| h.village).collect();
+        villages.dedup();
+        assert_eq!(villages.len(), 6);
+    }
+
+    #[test]
+    fn the_clock_waits_for_the_player_and_the_sun_ends_the_night() {
+        let mut play = Play::new(20.0);
+        play.run(5.0, Paws::default(), false);
+        assert_eq!(play.night.minutes(), 0.0);
+        play.night.begun = true;
+        play.run(19.0, Paws::default(), false);
+        assert!(play.night.over.is_none());
+        play.run(2.0, Paws::default(), false);
+        let tally = play.night.over.expect("sunrise");
+        assert_eq!((tally.scared, tally.of, tally.to_spare, tally.score), (0, 12, 0, 0));
+        assert!(play.night.noises.contains(&Noise::Morning));
+    }
+
+    #[test]
+    fn scaring_all_twelve_ends_the_night_with_time_to_spare() {
+        let mut play = Play::new(LENGTH);
+        play.night.begun = true;
+        play.scare_everyone();
+        let tally = play.night.over.expect("all done");
+        assert_eq!((tally.scared, tally.of), (12, 12));
+        assert!(tally.to_spare > 0 && tally.score > 12_000, "{tally:?}");
+        // Nobody new comes to the list in the same night.
+        play.visit(0, 60.0);
+        play.run(1.0, Paws::default(), false);
+        assert_eq!(play.night.scared(), 12);
+    }
+
+    #[test]
+    fn a_tail_that_swings_past_a_pail_costs_grace_and_a_creeping_one_does_not() {
+        let mut play = Play::new(LENGTH);
+        let [x, _, z] = play.night.pails[0].at;
+        // Heading north with the pail where the tail is.
+        play.cat = Cat::new(&play.land, x, z - 6.0, 0.0);
+        play.cat.speed = CREEP * 0.8;
+        play.night.disturb(DT, &play.cat);
+        assert_eq!(play.night.grace, GRACE);
+        play.cat.speed = CREEP * 3.0;
+        play.night.disturb(DT, &play.cat);
+        play.night.disturb(DT, &play.cat);
+        assert_eq!(play.night.grace, GRACE - PAIL);
+        assert_eq!(play.night.noises, [Noise::Pail]);
+    }
+
+    #[test]
+    fn creeping_straight_up_to_a_window_disturbs_nothing() {
+        for i in 0..HOUSES.len() {
+            let mut play = Play::new(LENGTH);
+            play.visit(i, 20.0);
+            play.run(8.0, Paws::default(), true);
+            assert!(play.night.homes[i].inside(), "house {i} at {:?}", play.cat.at);
+            assert_eq!(play.night.grace, GRACE, "house {i}: {:?}", play.night.noises);
+        }
+    }
+
+    #[test]
+    fn hurrying_past_the_church_sets_the_bell_humming() {
+        let mut play = Play::new(LENGTH);
+        let [x, z] = play.night.church.expect("Ólafsvík has a church");
+        play.cat = Cat::new(&play.land, x + 14.0, z, 0.0);
+        play.cat.speed = CREEP * 3.0;
+        play.night.disturb(DT, &play.cat);
+        assert_eq!(play.night.noises, [Noise::Bell]);
+        assert_eq!(play.night.grace, GRACE - BELL);
+    }
+}

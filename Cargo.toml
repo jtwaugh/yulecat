@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/world", "crates/game"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Optimised dependencies even in dev builds; Bevy is unusable without this.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+# For looking at a change soon: `trunk build --cargo-profile quick`. Not for frame rates.
+[profile.quick]
+inherits = "release"
+opt-level = 2
+lto = "off"
+codegen-units = 16
+incremental = true
