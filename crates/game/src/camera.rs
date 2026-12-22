@@ -13,6 +13,13 @@ const OFF_WALLS: f32 = 0.9;
 const CLOSEST: f32 = 5.0;
 /// Below this speed the camera finds a way round houses; above it, over them.
 const QUICK: f32 = 25.0 * MPH;
+/// At an easy pace the camera stands off the right hip and a little high, not
+/// dead astern, where the tail hides the head and the cat looks like a bush.
+/// Radians round and up; both close up as it gets to a sprint.
+const QUARTER: f32 = 0.55;
+const ABOVE: f32 = 0.08;
+/// Metres right of the cat that the camera looks, down at the shoulder.
+const SHOULDER: f32 = 0.4;
 
 pub struct Camera {
     /// Set by the player: around the cat from straight behind, radians.
@@ -95,15 +102,15 @@ impl Camera {
         self.height += (height - self.height) * ease(8.0 + cat.speed.abs() * 0.3);
         self.low += (f32::from(u8::from(creep)) * (1.0 - pace) - self.low) * ease(2.5);
 
-        let yaw = self.heading + self.yaw;
+        let yaw = self.heading + self.yaw + QUARTER * (1.0 - pace);
         let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
         let body = Vec3::new(cat.at[0], self.height + 3.6 - 0.5 * self.low - 0.4 * pace, cat.at[2]);
-        let shoulder = body + right * 3.2;
+        let shoulder = body + right * SHOULDER;
         let beside = terrain.buildings.clearance(shoulder.x, shoulder.z);
-        self.side += (3.2 * self.low * smoothstep(1.0, 2.5, beside) - self.side) * ease(4.0);
+        self.side += (SHOULDER * self.low * smoothstep(1.0, 2.5, beside) - self.side) * ease(4.0);
 
-        let distance = self.distance * lerp(1.0, 0.85, self.low) + 8.0 * pace;
-        let pitch = (self.pitch - 0.13 * self.low - 0.11 * pace).clamp(-0.15, 1.4);
+        let distance = self.distance * lerp(1.0, 0.95, self.low) + 8.0 * pace;
+        let pitch = (self.pitch + ABOVE * (1.0 - pace) - 0.13 * self.low - 0.11 * pace).clamp(-0.15, 1.4);
         let quick = cat.speed.abs() > QUICK || matches!(cat.state, State::Air { .. });
 
         // Slowly, among houses: the lowest view of the cat that none of them blocks.

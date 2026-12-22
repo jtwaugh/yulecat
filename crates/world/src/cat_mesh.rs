@@ -117,7 +117,7 @@ fn body() -> Vec<Limb> {
     }
     for i in 0..6 {
         let (ra, rb) = [(0.24, 0.2), (0.2, 0.19), (0.19, 0.18), (0.18, 0.17), (0.17, 0.15), (0.15, 0.09)][i];
-        let fur = [0.5, 0.6, 0.68, 0.72, 0.72, 0.62][i];
+        let fur = [0.36, 0.4, 0.45, 0.5, 0.52, 0.46][i];
         limbs.push(limb(TAIL_AT[i], TAIL_AT[i + 1], ra, rb, fur, [TAIL + i, TAIL + i]));
     }
     limbs
