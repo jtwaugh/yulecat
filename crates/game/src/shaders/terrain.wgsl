@@ -344,13 +344,6 @@ fn fragment(in: Point) -> @location(0) vec4<f32> {
             slope += noise(in.ground / 1.3).yz * 0.13 * open * scour * close;
         }
     }
-    // Sastrugi: the crust is carved along the wind at every height.
-    let crust = exp(-distance / 220.0) * (1.0 - rock) * smoothstep(1.5, 4.0, in.base);
-    if crust > 0.01 {
-        let carved = vec2(dot(in.ground, vec2(0.8, 0.6)) / 6.0, dot(in.ground, vec2(-0.6, 0.8)) / 0.9);
-        let patchy = smoothstep(0.35, 0.65, noise(in.ground / 21.0).x);
-        slope += vec2(-0.6, 0.8) * noise(carved).z * 0.07 * patchy * crust * resolved(pixel_width, 0.9);
-    }
     if lava > 0.01 {
         slope += broken.yz * 0.11 * lava * exp(-distance / 500.0);
     }
@@ -392,19 +385,16 @@ fn fragment(in: Point) -> @location(0) vec4<f32> {
     }
 
     let n = normalize(vec3(-slope.x, 1.0, -slope.y));
-    let shadow = cat_shadow(world) * print_light;
+    let shadow = painted(cat_shadow(world) * print_light, 1.0);
     let facing = dot(n, frame.moon.xyz);
-    let light = painted(clamp(facing * 1.05 + 0.18, 0.0, 1.0), 5.0) * mix(0.25, 1.0, shadow);
+    let light = painted(clamp(facing * 1.05 + 0.20, 0.0, 1.0), 2.0) * mix(0.25, 1.0, shadow);
 
     var snow = mix(SNOW_SHADE, SNOW_LIT, light);
     snow = mix(snow, snow * vec3(0.45, 0.62, 1.0), hollow * 0.7);
     // Packed and dirtied, it takes less of the moon.
     snow = mix(snow, snow * vec3(0.56, 0.60, 0.70), trod);
     // The aurora lies on whatever faces up; the sky fills the rest with blue.
-    let wash = 0.6 + 0.4 * noise(in.ground / 900.0 + frame.camera.w * 0.02).x;
-    snow += AURORA * 0.060 * n.y * wash * (1.0 - hollow * 0.6) * dark();
-    // Light bounced through the far side of drifts.
-    snow += MOONLIGHT * 0.10 * pow(max(dot(view, frame.moon.xyz), 0.0), 3.0) * shadow;
+    snow += AURORA * 0.048 * n.y * (1.0 - hollow * 0.6) * dark();
 
     // Ice is bluer than snow, streaked where it has split, and first to catch the sun.
     if ice > 0.0 {
@@ -419,18 +409,17 @@ fn fragment(in: Point) -> @location(0) vec4<f32> {
 
     // Basalt: near black, warmer and paler between beds, in streaks on the faces.
     var stone = mix(vec3(0.008, 0.010, 0.017), vec3(0.100, 0.102, 0.122), light)
-        * (0.65 + 0.4 * patch_noise + 0.3 * gully);
+        * (0.75 + 0.35 * step(0.5, patch_noise * 0.6 + gully * 0.4));
     stone *= mix(vec3(1.0), vec3(1.35, 1.12, 0.92), thick * fine_enough * smoothstep(0.5, 0.8, steep));
     // Sea cliffs stand in columns.
     if in.base < 45.0 && steep > 0.3 && distance < 900.0 {
-        stone *= mix(1.0, 0.45 + 1.1 * noise(in.ground / 1.9).x, resolved(pixel_width, 1.9));
+        stone *= mix(1.0, 0.65 + 0.6 * step(0.5, noise(in.ground / 1.9).x), resolved(pixel_width, 1.9));
     }
     // Moss, brown and olive, on the lava.
     stone = mix(stone, mix(vec3(0.010, 0.014, 0.008), vec3(0.085, 0.095, 0.040), light),
         lava * (1.0 - crack) * smoothstep(0.35, 0.65, patch_noise));
     var colour = mix(snow, stone, clamp(rock, 0.0, 1.0));
-    let grass = mix(vec3(0.016, 0.014, 0.016), vec3(0.165, 0.125, 0.068), light)
-        * (0.75 + 0.5 * noise(in.ground / 7.0).x);
+    let grass = mix(vec3(0.016, 0.014, 0.016), vec3(0.165, 0.125, 0.068), light);
     let dull = vec3(dot(grass, vec3(0.3, 0.6, 0.1)));
     colour = mix(colour, mix(grass, dull, 0.6 * dark()), straw * 0.55 * (1.0 - rock));
 
@@ -445,15 +434,6 @@ fn fragment(in: Point) -> @location(0) vec4<f32> {
         let front = (gone - frame.roar.z) / wide;
         let crest = exp(-front * front) + 0.35 * exp(-abs(front + 1.6)) * step(front, 0.0);
         colour += MOONLIGHT * crest * frame.roar.w * (0.35 + 0.5 * noise(in.ground * 0.7).x);
-    }
-
-    // Glints: one crystal in a few hundred catches the moon.
-    if distance < 45.0 && rock < 0.5 {
-        let cell = vec2<i32>(floor(in.ground * 22.0));
-        let glint = hash21(cell);
-        let turn = hash21(cell + 71);
-        let caught = step(0.9965, glint) * pow(0.5 + 0.5 * sin(turn * 40.0 + dot(view, vec3(61.0, 47.0, 53.0))), 6.0);
-        colour += MOONLIGHT * caught * 1.4 * shadow * (1.0 - distance / 45.0);
     }
 
     // The cat sits in the snow rather than on it.

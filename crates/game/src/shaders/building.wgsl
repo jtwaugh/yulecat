@@ -270,7 +270,7 @@ fn fragment(in: Wall) -> @location(0) vec4<f32> {
     let roof = in.tone.y > 0.5;
     let p = in.wall;
     let facing = dot(in.normal, frame.moon.xyz);
-    let light = painted(clamp(facing * 0.8 + 0.25, 0.0, 1.0), 5.0);
+    let light = painted(clamp(facing * 0.8 + 0.25, 0.0, 1.0), 2.0);
     let tar = mix(vec3(0.022, 0.028, 0.048), vec3(0.22, 0.24, 0.30), light) * grey;
     let turf = mix(vec3(0.014, 0.024, 0.026), vec3(0.14, 0.17, 0.14), light) * grey;
     let stone = mix(vec3(0.030, 0.040, 0.066), vec3(0.24, 0.27, 0.34), light);
@@ -279,12 +279,9 @@ fn fragment(in: Wall) -> @location(0) vec4<f32> {
     var colour = tar;
     var burning = vec2(0.0); // glass, and the lamplight on it
     if roof {
-        // Roofs a shade lighter, so that their edges show against the walls. Snow
-        // lies on turf as on any bank.
-        colour = tar * 1.6;
-        if kind == TURF {
-            colour = mix(vec3(0.060, 0.085, 0.140), vec3(0.42, 0.50, 0.66), light);
-        }
+        // Snow lies on every roof, as on any bank, a shade under the ground's so
+        // that the ridge shows against it.
+        colour = mix(vec3(0.17, 0.24, 0.38), SNOW_LIT * 0.86, light);
     } else {
         if kind == CHURCH {
             colour = tar * 1.35;

@@ -47,6 +47,8 @@ WASD or the arrow keys walk and turn, Shift sprints, C creeps. Walking goes at 2
 
 On a gamepad, the left stick walks and turns, the right stick looks around, the right trigger sprints, the left trigger or B creeps, and A jumps or pounces. Y roars. At the window, either stick moves the eye, A hisses, X taps, Y roars, and pulling the left stick back slinks away.
 
+The village to make for is marked in gold on the picture, or at its edge when it is out of view, and stays the same until everyone listed there is scared. Every kilometre or so of open country something turns up on the way. Jump the fish racks (1 grace back, 20 points), weave through the five cairns without touching one (2 grace, 40 points), or run down a Yule Lad on his sled, which is easier with a pounce at the end (4 grace, 80 points). Each also gives five seconds of extra speed. Hitting a rack or a cairn costs 2 grace and more than half your speed. Going round them costs nothing.
+
 R roars. Out in the open the roar rolls over the valley, shakes the snow off the roofs, wakes the neighbours and lights the windows of listed children within 400 m, while the other children hide. The clock starts with your first move. The cat starts on the glacier, facing Ólafsvík. Creep or walk up to it to look in.
 
 At the window, the mouse or A and D move the eye, Space or a click hisses, E taps the glass, R roars, and S slinks away. A hiss frightens a child who is looking at you; one who isn't needs two. A tap makes them look. A roar frightens at once, but it costs 6 grace and the other two hide for 20 seconds. Once the name is crossed off, go about 45 m away and new children move in.
@@ -95,6 +97,8 @@ Add these to the address: `auto=creep`, `trot`, `sprint` or `still` drives the c
 For the scare: `auto=peek` goes to the window and looks in, `auto=scare` frightens the right child, `auto=mistake` a wrong one, and `auto=roar` roars outside. `voice=tap` or `voice=roar` changes how it scares, and `seed=7` always gives the same children on the first night. `home=4` starts `auto=peek` or `auto=scare` at another of the twelve windows, numbered from 0 in the order of the list.
 
 For the night: `mode=timed` or `mode=free` skips the splash screen (so does `auto=`), `hour=530` starts the sky at that many minutes after midnight (08:50), `night=60` makes the whole night last that many seconds, and `figures=1` shows the clock.
+
+For the way there: `meet=0`, `meet=1` or `meet=2` brings on fish racks, cairns or a Yule Lad as soon as the cat runs.
 
 `hud=1` shows speed and frame rate, `quality=0`, `1` or `2` fixes the picture quality (full, lighter, lightest), `height=720` sets the most rows drawn, and `sound=0` starts silent.
 

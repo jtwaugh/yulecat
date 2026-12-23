@@ -5,17 +5,17 @@ const ui = (() => {
   // A prompt is its key caps, then what they do. "*" marks the one that matters.
   const prompts = {
     keys: {
-      out: [["W A S D", "Prowl"], ["Shift", "Run"], ["C", "Creep"], ["Space", "Jump · hold to pounce"], ["R", "Roar"], ["Drag", "Look"], ["Esc", "Menu"]],
+      out: [["W A S D", "Prowl"], ["*Shift", "Run"], ["C", "Creep"], ["Space", "Jump · hold to pounce"], ["R", "Roar"], ["Drag", "Look"], ["Esc", "Menu"]],
       window: [["*Space", "Hiss"], ["E", "Tap"], ["M", "Meow"], ["R", "Roar"], ["S", "Leave"]],
     },
     pad: {
-      out: [["L stick", "Prowl"], ["RT", "Run"], ["B", "Creep"], ["A", "Jump · hold to pounce"], ["Y", "Roar"], ["R stick", "Look"], ["≡", "Menu"]],
+      out: [["L stick", "Prowl"], ["*RT", "Run"], ["B", "Creep"], ["A", "Jump · hold to pounce"], ["Y", "Roar"], ["R stick", "Look"], ["≡", "Menu"]],
       window: [["*A", "Hiss"], ["X", "Tap"], ["RB", "Meow"], ["Y", "Roar"], ["L stick ↓", "Leave"]],
     },
   };
   let device = "keys";
   let where = "out";
-  let next = null; // the nearest village with names left
+  let next = null; // the village to go to, as the game chose it
   let timed = true;
   let hour = -1;
 
@@ -69,7 +69,7 @@ const ui = (() => {
     } else if (next?.way === "here") {
       goal = `Hold ${creep} and creep up to a lit window.`;
     } else if (next) {
-      goal = `Follow the light to ${next.village}, ${next.way.replaceAll(" ", "\u00a0")}`;
+      goal = `Hold ${device === "pad" ? "RT" : "Shift"} and run to ${next.village}, ${next.way.replaceAll(" ", "\u00a0")}`;
     }
     get("objective").textContent = goal;
     get("objective").hidden = !goal;
@@ -107,13 +107,13 @@ const ui = (() => {
     },
     // The list as the game sends it; see names() in index.html.
     list(text) {
-      let village, way, done = 0, all = 0, best = Infinity;
+      let done = 0, all = 0;
       next = null;
       for (const line of text.split("\n").filter(Boolean)) {
         if (line.startsWith("=")) {
-          [village, way] = line.slice(1).split("\t");
+          const [village, way, star] = line.slice(1).split("\t");
           const far = way === "here" ? 0 : way ? parseFloat(way.replace(/^\D+/, "")) : Infinity;
-          if (far < best) { best = far; next = { village, way, far }; }
+          if (star) next = { village, way, far };
         } else {
           all++;
           if (line.startsWith("-")) done++;
@@ -128,13 +128,35 @@ const ui = (() => {
       return { done, all };
     },
     banner,
+    // Gold, over the village to go to, or at the side of the picture it is off to.
+    marker(show, x, y, side) {
+      const at = get("marker");
+      if (at.hidden === show) at.hidden = !show;
+      if (!show) return;
+      const way = side < 0 ? "left" : side > 0 ? "right" : "";
+      if (at.className !== way) at.className = way;
+      const far = next ? `${next.village} ${next.far} km` : "";
+      if (at.lastChild.textContent !== far) at.lastChild.textContent = far;
+      // Beside the list and the window, never behind them.
+      let across = ((x + 1) / 2) * innerWidth;
+      const down = ((1 - y) / 2) * innerHeight;
+      const half = side ? 0 : at.lastChild.offsetWidth / 2;
+      for (const id of ["list", "window", "open"]) {
+        const box = get(id).getBoundingClientRect();
+        if (!box.width || down + 60 < box.top || down - 80 > box.bottom) continue;
+        if (id === "list") across = Math.max(across, box.right + half + 12);
+        else across = Math.min(across, box.left - half - 12);
+      }
+      at.style.transform = `translate(${across}px, ${down}px)`;
+    },
     // The meter under the goal, and what has just come off it.
     grace(left, why) {
+      const lost = get("lost");
       const before = Number(get("left").textContent);
       get("left").textContent = left;
-      if (!why || left >= before) return;
-      const lost = get("lost");
-      lost.textContent = `${why}. ${before - left} grace gone.`;
+      if (!why) return;
+      const by = left - before;
+      lost.textContent = by < 0 ? `${why}. ${-by} grace gone.` : by ? `${why}. ${by} grace back.` : `${why}!`;
       // Starts its time again if the last one is still up. The price of a roar is
       // hidden during the fright it gives, and so starts when that is over.
       lost.classList.remove("hit");

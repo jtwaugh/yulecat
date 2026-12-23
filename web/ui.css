@@ -113,6 +113,18 @@ body:has(#menu:not([hidden]), #cover:not(.gone), #morning:not([hidden]), #settin
 #list li.village.next { font-style: normal; font-weight: 700; color: var(--ink); }
 #list li.done { color: var(--ink-muted); background-size: 100% 2px; transition: background-size .5s steps(4); }
 
+/* The way to the next village: a gold diamond over it, or an arrow at the edge. */
+#marker { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; font-weight: 700; font-size: 17px; }
+#marker[hidden], .atWindow #marker { display: none; }
+#marker i { position: absolute; width: 26px; height: 26px; left: -13px; bottom: 20px; background: var(--lamp); clip-path: polygon(0 20%, 100% 20%, 50% 100%); }
+#marker span { position: absolute; bottom: 46px; left: 0; transform: translateX(-50%); white-space: nowrap; padding: 1px 8px 3px; background: var(--ground); color: var(--lamp); }
+#marker:is(.left, .right) i { width: 34px; height: 44px; bottom: -22px; }
+#marker.left i { left: 0; clip-path: polygon(100% 0, 100% 100%, 0 50%); }
+#marker.right i { left: -34px; clip-path: polygon(0 0, 0 100%, 100% 50%); }
+#marker:is(.left, .right) span { bottom: -52px; }
+#marker.left span { transform: none; }
+#marker.right span { left: auto; right: 0; transform: none; }
+
 /* How near the next house is, as they would see it from inside. */
 #window { width: 150px; }
 #window i { display: grid; place-items: center; height: 118px; overflow: hidden; background: var(--night); border: 9px solid var(--driftwood); }

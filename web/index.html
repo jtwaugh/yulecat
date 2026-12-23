@@ -221,8 +221,8 @@
     const tally = ui.list(list);
     for (const name of crossed) ui.banner(name, tally.all - tally.done);
   }
-  const task = () => "Twelve children in six villages have nothing new to wear. Follow the far lights" +
-    (free ? " and scare them. There is no hurry." : ", and scare them before sunrise.");
+  const task = () => "Twelve children in six villages have nothing new to wear. Hold Shift and run for the gold mark" +
+    (free ? ". There is no hurry." : ": the sun is coming.");
   let noteGone = 0;
   function note(text, long = 2.5) {
     element("note").textContent = text;
@@ -310,6 +310,7 @@
       body.toggle("scaring", scaring);
       ui.atWindow(is);
     },
+    marker: (...where) => ui.marker(...where),
     moment: () => Math.floor(Math.random() * 1e6),
     hud: (text) => { if (effects.hud) element("hud").textContent = text; },
     ready: () => {
@@ -350,6 +351,7 @@
 <body>
 <div id="frame"><canvas id="view" tabindex="0"></canvas></div>
 <div id="hud"></div>
+<div id="marker" hidden aria-hidden="true"><i></i><span></span></div>
 <div id="head">
   <div class="left">
     <div id="sun"><ol id="stick" aria-hidden="true"></ol><p id="hours" class="sheet"></p></div>
@@ -421,8 +423,8 @@
   <div class="side">
     <h1 id="title" class="title">Yule Cat</h1>
     <ol>
-      <li>You are the cat. Follow the far lights to the villages on your list.</li>
-      <li>Creep up to a lit window and look in. Hurrying wakes people.</li>
+      <li>You are the cat. The villages are miles apart: hold <kbd>Shift</kbd> and run for the gold mark.</li>
+      <li>Among the houses, slow down. Hold <kbd>C</kbd> and creep up to a lit window.</li>
       <li>Find the child in patched grey. When they look at you, hiss.</li>
     </ol>
     <div class="choices"><button id="timed">One evening<span>Twelve minutes, from midnight to sunrise</span></button><button id="free">Free play<span>The sun never rises. Take your time.</span></button></div>

@@ -1,5 +1,5 @@
-//! The camera behind the cat: low at the shoulder when it creeps, far back, wide
-//! and close to the snow at a sprint, and never inside a house.
+//! The camera behind the cat: low at the shoulder when it creeps, wide and close
+//! to the snow off its hip at a sprint, and never inside a house.
 
 use bevy::prelude::*;
 use yulecat_world::cat::{Cat, MPH, SPRINT, State, TROT};
@@ -13,11 +13,14 @@ const OFF_WALLS: f32 = 0.9;
 const CLOSEST: f32 = 5.0;
 /// Below this speed the camera finds a way round houses; above it, over them.
 const QUICK: f32 = 25.0 * MPH;
-/// At an easy pace the camera stands off the right hip and a little high, not
+/// The camera stands off the right hip at every pace, and a little high, not
 /// dead astern, where the tail hides the head and the cat looks like a bush.
-/// Radians round and up; both close up as it gets to a sprint.
-const QUARTER: f32 = 0.55;
+/// Radians round, easy and at a sprint, and up, which closes as it speeds up.
+const QUARTER: [f32; 2] = [0.55, 0.68];
 const ABOVE: f32 = 0.08;
+/// Radians that it looks from the cat towards the way ahead at a sprint, so that
+/// there is something to steer by.
+const AHEAD: f32 = 0.13;
 /// Metres right of the cat that the camera looks, down at the shoulder.
 const SHOULDER: f32 = 0.4;
 
@@ -48,11 +51,21 @@ pub struct Camera {
     before: State,
 }
 
+#[derive(Clone, Copy)]
 pub struct Shot {
     pub eye: Vec3,
     pub look: Vec3,
     /// Radians.
     pub fov: f32,
+}
+
+/// How much `eye` must rise for the snow not to come between it and `to`.
+fn brow(terrain: &Terrain, eye: Vec3, to: Vec3) -> f32 {
+    (0..10).fold(0.0, |most, i| {
+        let t = i as f32 * 0.09;
+        let p = eye.lerp(to, t);
+        most.max((terrain.height(p.x, p.z) + 0.3 - p.y) / (1.0 - t))
+    })
 }
 
 /// 0 at a trot, 1 at a full sprint.
@@ -102,14 +115,14 @@ impl Camera {
         self.height += (height - self.height) * ease(8.0 + cat.speed.abs() * 0.3);
         self.low += (f32::from(u8::from(creep)) * (1.0 - pace) - self.low) * ease(2.5);
 
-        let yaw = self.heading + self.yaw + QUARTER * (1.0 - pace);
+        let yaw = self.heading + self.yaw + lerp(QUARTER[0], QUARTER[1], pace);
         let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
         let body = Vec3::new(cat.at[0], self.height + 3.6 - 0.5 * self.low - 0.4 * pace, cat.at[2]);
         let shoulder = body + right * SHOULDER;
         let beside = terrain.buildings.clearance(shoulder.x, shoulder.z);
         self.side += (SHOULDER * self.low * smoothstep(1.0, 2.5, beside) - self.side) * ease(4.0);
 
-        let distance = self.distance * lerp(1.0, 0.95, self.low) + 8.0 * pace;
+        let distance = self.distance * lerp(1.0, 0.95, self.low) - 1.5 * pace;
         let pitch = (self.pitch + ABOVE * (1.0 - pace) - 0.13 * self.low - 0.11 * pace).clamp(-0.15, 1.4);
         let quick = cat.speed.abs() > QUICK || matches!(cat.state, State::Air { .. });
 
@@ -169,6 +182,9 @@ impl Camera {
                 }
             }
         }
+        // Over a ridge or the brow of a hill that would hide the cat's legs.
+        let legs = Vec3::new(cat.at[0], cat.at[1] + 1.2, cat.at[2]);
+        over = over.max(brow(terrain, eye, legs).min(distance));
         self.over += (over - self.over) * ease(if over > self.over { 9.0 } else { 1.5 });
         eye.y += self.over;
         // Walls all round: look down from above rather than from inside the fur.
@@ -180,6 +196,7 @@ impl Camera {
         }
 
         let mut look = (focus - eye).normalize_or(Vec3::NEG_Z);
+        look = Quat::from_rotation_y(-AHEAD * pace) * look;
         self.feel(dt, cat);
         if shake {
             let strength = self.strength(cat);
@@ -193,7 +210,7 @@ impl Camera {
             look = (look + (right * wobble(23.0, 7.0) + Vec3::Y * wobble(27.0, 2.0)) * 0.011 * strength)
                 .normalize();
         }
-        Shot { eye, look, fov: (48.0 + 24.0 * pace - 2.0 * self.low).to_radians() }
+        Shot { eye, look, fov: (48.0 + 17.0 * pace - 2.0 * self.low).to_radians() }
     }
 
     fn feel(&mut self, dt: f32, cat: &Cat) {
@@ -293,8 +310,8 @@ mod tests {
             (back.with_y(0.0).length(), -shot.look.y, shot.fov)
         };
         let (creep, trot, sprint) = (view(3.0, true), view(13.0, false), view(SPRINT, false));
-        assert!(creep.0 < trot.0 && trot.0 < sprint.0, "{creep:?} {trot:?} {sprint:?}");
+        assert!(creep.0 < trot.0 && sprint.0 < trot.0 + 1.0, "{creep:?} {trot:?} {sprint:?}");
         assert!(creep.1 < trot.1 && sprint.1 < trot.1, "{creep:?} {trot:?} {sprint:?}");
-        assert!(sprint.2 > trot.2 + 0.3);
+        assert!(sprint.2 > trot.2 + 0.25);
     }
 }

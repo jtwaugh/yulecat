@@ -7,6 +7,7 @@ use yulecat_world::night::{Night, Noise};
 use yulecat_world::scare::{Act, EARSHOT, Event, Household, Paws, SEATS, View, Voice, payoff};
 use yulecat_world::stage::{self, LAMP, PANE, Prop};
 use yulecat_world::terrain::Terrain;
+use yulecat_world::trail::Met;
 use yulecat_world::{lerp, smoothstep};
 
 use crate::camera::Shot;
@@ -23,6 +24,10 @@ const ROOFS: f32 = 130.0;
 const NEAR: f32 = 150.0;
 /// Where a far window starts to show as a point of light, and where it shows fully.
 const BEACON: [f32; 2] = [250.0, 700.0];
+/// A village this near is where the cat is, in metres.
+const HERE: f32 = 400.0;
+/// How far across the picture a marker goes before it waits at the edge.
+const EDGE: f32 = 0.93;
 /// Where the camera stands in the room, and what it looks at.
 const EYE: Vec3 = Vec3::new(0.0, 1.62, 5.15);
 const AIM: Vec3 = Vec3::new(0.0, 1.28, 0.4);
@@ -78,12 +83,16 @@ pub struct Visit {
     clock: f32,
     /// What the page was last told.
     told: String,
+    /// The village the page sends the cat to, by name, until its names are done.
+    goal: Option<&'static str>,
+    /// The player has been told what to do about racks, and about cairns.
+    taught: [bool; 2],
 }
 
 impl Visit {
     pub fn new(night: Night) -> Self {
         let rest = Vec2::new(0.0, 1.0);
-        Self { night, near: 0, aim: rest, gaze: rest, roars: Vec::new(), graced: u32::MAX, clock: 0.0, told: String::new() }
+        Self { night, near: 0, aim: rest, gaze: rest, roars: Vec::new(), graced: u32::MAX, clock: 0.0, told: String::new(), goal: None, taught: [false; 2] }
     }
 
     /// The house the cat has to do with now.
@@ -144,8 +153,11 @@ impl Visit {
             // The houses hear it as it reaches them; the bell is close enough to hum at once.
             self.night.roared(cat.at[0], cat.at[2]);
         }
+        let met = self.night.travel(dt, cat, terrain);
         self.roll(dt, cat, terrain);
+        self.meet(met);
         self.tell(events, cat);
+        self.choose(cat);
         self.list(cat);
     }
 
@@ -161,17 +173,67 @@ impl Visit {
         if self.night.over.is_some() { 0.0 } else { 1.0 - smoothstep(15.0, 220.0, nearest) }
     }
 
-    /// Writes the list, village by village, with the way to each from here.
+    /// The middle of the houses still to visit in a village.
+    fn middle(&self, village: &str) -> Option<Vec2> {
+        let left = || self.night.homes.iter().filter(|h| h.village == village && !h.paid());
+        let sum: Vec2 = left().map(|h| Vec2::new(h.window.at[0], h.window.at[2])).sum();
+        (left().count() > 0).then(|| sum / left().count() as f32)
+    }
+
+    /// Keeps to one village until everyone there is done, so that the goal never
+    /// swings about on the way. Only walking into another village changes it.
+    fn choose(&mut self, cat: &Cat) {
+        let from = Vec2::new(cat.at[0], cat.at[2]);
+        let ahead = Vec2::new(-cat.yaw.sin(), -cat.yaw.cos());
+        let ways: Vec<_> = self
+            .night
+            .homes
+            .chunk_by(|a, b| a.village == b.village)
+            .filter_map(|v| Some((v[0].village, self.middle(v[0].village)? - from)))
+            .collect();
+        if let Some((here, _)) = ways.iter().find(|(_, to)| to.length() < HERE) {
+            self.goal = Some(here);
+        } else if !ways.iter().any(|(village, _)| Some(*village) == self.goal) {
+            // Near, but rather ahead than behind.
+            let cost = |to: Vec2| to.length() * (1.5 - ahead.dot(to.normalize_or_zero()));
+            self.goal = ways.iter().min_by(|a, b| cost(a.1).total_cmp(&cost(b.1))).map(|(village, _)| *village);
+        }
+    }
+
+    /// Where on the picture the goal is, -1 to 1 right and up, and whether it is
+    /// off to the left (-1) or right (1) of it. Nothing once the cat is there.
+    pub fn marker(&self, shot: Shot, aspect: f32, cat: &Cat) -> Option<[f32; 3]> {
+        let village = self.goal.filter(|_| !self.busy() && self.night.over.is_none())?;
+        let at = self.middle(village)?;
+        if at.distance(Vec2::new(cat.at[0], cat.at[2])) < HERE {
+            return None;
+        }
+        let high = self.night.homes.iter().find(|h| h.village == village)?.window.at[1];
+        let to = Vec3::new(at.x, high, at.y) - shot.eye;
+        let (right, up, ahead) = axes(shot.look);
+        let tall = (shot.fov * 0.5).tan();
+        let deep = to.dot(ahead);
+        let x = to.dot(right) / (deep.max(1.0) * tall * aspect);
+        let y = to.dot(up) / (deep.max(1.0) * tall);
+        if deep > 0.0 && x.abs() < EDGE {
+            return Some([x, y.clamp(-0.5, 0.6), 0.0]);
+        }
+        let side = if to.dot(right) < 0.0 { -1.0 } else { 1.0 };
+        Some([side * EDGE, 0.0, side])
+    }
+
+    /// Writes the list, village by village, with the way to each from here. The one
+    /// to go to has a star after it.
     fn list(&mut self, cat: &Cat) {
         let mut lines = Vec::new();
         for village in self.night.homes.chunk_by(|a, b| a.village == b.village) {
-            let mut way = String::new();
-            if village.iter().any(|home| !home.paid()) {
-                let count = village.len() as f32;
-                let at = village.iter().map(|h| Vec2::new(h.window.at[0], h.window.at[2])).sum::<Vec2>();
-                way = bearing(at / count - Vec2::new(cat.at[0], cat.at[2]), cat.yaw);
-            }
-            lines.push(format!("={}\t{way}", village[0].village));
+            let name = village[0].village;
+            let way = self
+                .middle(name)
+                .map(|at| bearing(at - Vec2::new(cat.at[0], cat.at[2]), cat.yaw))
+                .unwrap_or_default();
+            let star = if self.goal == Some(name) { "\t*" } else { "" };
+            lines.push(format!("={name}\t{way}{star}"));
             // A dash before those that are crossed off.
             lines.extend(village.iter().map(|h| format!("{}{}", if h.paid() { "-" } else { "" }, h.wanted())));
         }
@@ -235,6 +297,38 @@ impl Visit {
         self.roars.retain(|roar| roar.time < ASLEEP);
     }
 
+    /// Tells of what the cat met on the way. How to deal with each is said once.
+    fn meet(&mut self, met: Vec<Met>) {
+        for met in met {
+            let (kind, sound, words) = match met {
+                Met::Racks => (0, "bells", "Fish racks ahead: Space to jump them.".into()),
+                Met::Cairns => (1, "bells", "Cairns ahead: weave between the lanterns.".into()),
+                Met::Lad(name) => (2, "sleigh", format!("{name} the Yule Lad, on his sled! Run him down.")),
+                Met::Cleared => (3, "feat", "Over the racks".into()),
+                Met::Threaded => (3, "feat", "Clean through the cairns".into()),
+                Met::Caught(name) => (3, "caught", format!("Caught {name}")),
+                Met::Crashed => (4, "clatter", "Into the fish racks".into()),
+                Met::Toppled => (4, "clatter", "Into a cairn".into()),
+                Met::Escaped(name) => (5, "", format!("{name} got away.")),
+            };
+            if !sound.is_empty() {
+                page::sound(sound);
+            }
+            match kind {
+                0 | 1 if self.taught[kind] => {}
+                0..=2 | 5 => page::note(&words),
+                // Both also move the meter, or would if it were not full.
+                _ => {
+                    self.graced = self.night.grace;
+                    page::grace(self.graced, &words);
+                }
+            }
+            if kind < 2 {
+                self.taught[kind] = true;
+            }
+        }
+    }
+
     /// Lets the page know what to play and what to write.
     fn tell(&mut self, events: Vec<(usize, Event)>, cat: &mut Cat) {
         let mut why = "";
@@ -255,6 +349,8 @@ impl Visit {
                 Event::Voice(Voice::Meow) => "meow",
                 Event::Gasp => "gasp",
                 Event::Yelp => "yelp",
+                Event::Hush => "hush",
+                Event::Knit if self.home().wits.knit > 1.0 => "quick knit",
                 Event::Knit => "knit",
                 Event::Done => "done",
                 Event::Cry => "cry",
@@ -320,6 +416,10 @@ impl Visit {
                     let t = child.time;
                     let close = smoothstep(payoff::LAND, payoff::BURROW, t)
                         * (1.0 - smoothstep(payoff::KNIT, payoff::SLAP, t));
+                    // Drawn slowly in to the window as the lamp goes, then thrown back.
+                    let drawn = smoothstep(0.0, payoff::STRIKE, t)
+                        * (1.0 - smoothstep(payoff::STRIKE, payoff::STRIKE + 0.09, t));
+                    eye = eye.lerp(Vec3::new(0.0, 1.62, 2.6), 0.4 * drawn);
                     let [x, z] = SEATS[child.seat];
                     eye = eye.lerp(Vec3::new(x * 0.45, 1.5, z + 2.9), 0.62 * close);
                     aim = aim.lerp(Vec3::new(x, 0.95, z), 0.62 * close);
@@ -330,6 +430,7 @@ impl Visit {
                 if shake && let Some((voice, t)) = home.voice {
                     let hard = match voice {
                         Voice::Roar => 0.075 * (1.0 - smoothstep(0.9, 1.6, t)),
+                        Voice::Hiss if child.act == Act::Payoff => 0.09 * (1.0 - smoothstep(0.1, 0.55, t)),
                         Voice::Hiss => 0.02 * (1.0 - smoothstep(0.2, 0.6, t)),
                         Voice::Tap | Voice::Meow => 0.0,
                     };
@@ -394,7 +495,8 @@ impl Visit {
             let at = Vec3::from(home.window.at);
             let away = Vec2::new(at.x - cat.at[0], at.z - cat.at[2]).length();
             if away > BEACON[0] {
-                all.push(stage::beacon(at, away, smoothstep(BEACON[0], BEACON[1], away)));
+                let goal = self.goal == Some(home.village);
+                all.push(stage::beacon(at, away, smoothstep(BEACON[0], BEACON[1], away), goal));
             }
         }
         // Over each window a roar has reached that still has a name on the list.
@@ -405,6 +507,9 @@ impl Visit {
         }
         for pail in self.night.pails.iter().filter(|p| p.out) {
             all.extend(stage::pail(pail.at, pail.since));
+        }
+        if let Some(thing) = &self.night.trail.thing {
+            all.extend(stage::trail(thing, cat.at.into(), now));
         }
         all
     }
@@ -445,7 +550,7 @@ fn bearing(to: Vec2, yaw: f32) -> String {
     let eighth = (right.atan2(ahead) / std::f32::consts::FRAC_PI_4).round() as i32;
     let arrow = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][eighth.rem_euclid(8) as usize];
     match to.length() {
-        away if away < 400.0 => "here".to_string(),
+        away if away < HERE => "here".to_string(),
         away => format!("{arrow} {:.0} km", (away / 1000.0).max(1.0)),
     }
 }
@@ -522,6 +627,27 @@ mod tests {
         // Facing west, north is on the right.
         assert_eq!(bearing(Vec2::new(0.0, -5000.0), std::f32::consts::FRAC_PI_2), "→ 5 km");
         assert_eq!(bearing(Vec2::new(100.0, 0.0), 1.0), "here");
+    }
+
+    #[test]
+    fn the_goal_holds_until_its_village_is_done() {
+        let (terrain, _, mut visit) = visit();
+        let [x, z, yaw] = crate::START;
+        let mut cat = Cat::new(&terrain, x, z, yaw);
+        visit.choose(&cat);
+        // The village it faces, though another is nearer.
+        assert_eq!(visit.goal, Some("Ólafsvík"));
+        let there = visit.middle("Ólafsvík").unwrap();
+        (cat.at[0], cat.at[2]) = (-1950.0, 7500.0);
+        visit.choose(&cat);
+        assert_eq!(visit.goal, Some("Ólafsvík"), "it swung to the nearest");
+        let shot = Shot { eye: Vec3::from(cat.at), look: Vec3::Z, fov: 0.9 };
+        assert_ne!(visit.marker(shot, WIDE, &cat).unwrap()[2], 0.0, "it is behind");
+        let look = (Vec3::new(there.x, cat.at[1], there.y) - shot.eye).normalize();
+        let [across, _, side] = visit.marker(Shot { look, ..shot }, WIDE, &cat).unwrap();
+        assert!(across.abs() < 0.02 && side == 0.0);
+        (cat.at[0], cat.at[2]) = (there.x, there.y);
+        assert!(visit.marker(shot, WIDE, &cat).is_none(), "it is here");
     }
 
     #[test]

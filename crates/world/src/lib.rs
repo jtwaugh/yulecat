@@ -15,6 +15,7 @@ pub mod rig;
 pub mod scare;
 pub mod stage;
 pub mod terrain;
+pub mod trail;
 
 pub fn smoothstep(lo: f32, hi: f32, x: f32) -> f32 {
     let t = ((x - lo) / (hi - lo)).clamp(0.0, 1.0);

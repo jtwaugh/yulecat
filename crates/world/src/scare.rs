@@ -42,17 +42,19 @@ const DREAD: f32 = 0.6;
 /// still make it after some has worn off between them.
 const ENOUGH: f32 = 0.9;
 
-/// The payoff, in seconds from the scare: frozen stiff, up in the air, head first
-/// into the basket, legs kicking, knitting, over to the window, and the sock up.
+/// The payoff, in seconds from the scare: the lamp gutters and all goes quiet, the
+/// jaws hit the glass, then frozen stiff, up in the air, head first into the basket,
+/// legs kicking, knitting, over to the window, and the sock up.
 pub mod payoff {
-    pub const FREEZE: f32 = 0.18;
-    pub const LAND: f32 = 0.85;
-    pub const DIVE: f32 = 1.3;
-    pub const BURROW: f32 = 2.0;
-    pub const KNIT: f32 = 4.3;
-    pub const RUN: f32 = 4.8;
-    pub const SLAP: f32 = 5.0;
-    pub const END: f32 = 8.0;
+    pub const STRIKE: f32 = 0.75;
+    pub const FREEZE: f32 = 0.87;
+    pub const LAND: f32 = 1.4;
+    pub const DIVE: f32 = 1.75;
+    pub const BURROW: f32 = 2.15;
+    pub const KNIT: f32 = 3.35;
+    pub const RUN: f32 = 3.7;
+    pub const SLAP: f32 = 3.9;
+    pub const END: f32 = 5.5;
 }
 
 /// Where the children sit: right and in from the window, looking out.
@@ -81,17 +83,20 @@ pub struct Wits {
     unseen: f32,
     /// Milk pails put out by each house.
     pub pails: usize,
+    /// How many times as fast a sock is knitted, once everyone has seen it done.
+    pub knit: f32,
 }
 
 impl Wits {
     /// With this many already scared.
     pub const fn after(scared: u32) -> Self {
+        let knit = if scared < 3 { 1.0 } else { 2.4 };
         match scared {
-            0..=1 => Self { stare: 2.6, gap: [2.0, 3.0], unseen: 0.5, pails: 1 },
-            2..=4 => Self { stare: 2.0, gap: [3.4, 5.8], unseen: 0.5, pails: 2 },
+            0..=1 => Self { stare: 2.6, gap: [2.0, 3.0], unseen: 0.5, pails: 1, knit },
+            2..=4 => Self { stare: 2.0, gap: [3.4, 5.8], unseen: 0.5, pails: 2, knit },
             // From here a meow and a hiss at the back of a head are not enough.
-            5..=8 => Self { stare: 1.4, gap: [4.0, 6.0], unseen: 0.3, pails: 3 },
-            _ => Self { stare: 1.0, gap: [4.0, 7.0], unseen: 0.3, pails: 4 },
+            5..=8 => Self { stare: 1.4, gap: [4.0, 6.0], unseen: 0.3, pails: 3, knit },
+            _ => Self { stare: 1.0, gap: [4.0, 7.0], unseen: 0.3, pails: 4, knit },
         }
     }
 }
@@ -194,6 +199,8 @@ pub enum Event {
     Voice(Voice),
     /// A child has noticed the eye.
     Gasp,
+    /// The moment before the jaws.
+    Hush,
     Yelp,
     Knit,
     /// The sock is up and the name is crossed off.
@@ -276,6 +283,8 @@ pub struct Household {
     pub paws: Paws,
     /// The last sound the cat made here, and seconds since.
     pub voice: Option<(Voice, f32)>,
+    /// What the cat is about to do to the glass, once it has gone quiet.
+    strike: Option<Voice>,
     /// How bright the room is: 1 with one lamp lit, more when someone fetches another.
     pub lamp: f32,
     /// How brightly the window flares after a roar out in the open, 1 falling to 0.
@@ -338,6 +347,7 @@ impl Household {
             view: View::Outside,
             paws: Paws { gaze: [0.0, 1.0], ..Paws::default() },
             voice: None,
+            strike: None,
             lamp: 1.0,
             flare: 0.0,
             done: Vec::new(),
@@ -438,8 +448,16 @@ impl Household {
             self.live(i, dt, matches!(shown, View::Inside { .. }));
         }
         let crying = self.children.iter().any(|c| c.act == Act::Cry && c.time > 0.7);
-        let lamp = if crying { 1.9 } else { 1.0 };
-        self.lamp += (lamp - self.lamp) * (1.0 - (-6.0 * dt).exp());
+        let (lamp, rate) = if self.strike.is_some() {
+            // It gutters, catching once or twice on the way down.
+            let t = self.children[0].time;
+            (0.1 + 0.35 * (t * 31.0).sin().max(0.0) * (1.0 - t / payoff::STRIKE).max(0.0), 14.0)
+        } else if crying {
+            (1.9, 6.0)
+        } else {
+            (1.0, 6.0)
+        };
+        self.lamp += (lamp - self.lamp) * (1.0 - (-rate * dt).exp());
     }
 
     /// Draws the cat in to the window, and lets it go.
@@ -513,7 +531,7 @@ impl Household {
     /// The cat's side of it.
     fn play(&mut self, paws: Paws) {
         let since = self.voice.map_or(9.0, |(v, t)| if v == Voice::Roar { t - 1.0 } else { t });
-        if since < BREATH {
+        if since < BREATH || self.strike.is_some() {
             return;
         }
         let voice = if paws.roar {
@@ -527,13 +545,17 @@ impl Household {
         } else {
             return;
         };
+        let target = self.target();
+        if target == 0 && voice != Voice::Meow && self.frightens(voice) {
+            self.hush(voice);
+            return;
+        }
         self.voice = Some((voice, 0.0));
         self.events.push(Event::Voice(voice));
         if voice == Voice::Meow {
             self.dread();
             return;
         }
-        let target = self.target();
         if voice == Voice::Roar {
             // Nobody minds a victory roar.
             if self.children[0].act != Act::Payoff {
@@ -543,21 +565,13 @@ impl Household {
                 self.hide(i);
             }
         }
-        let unseen = self.wits.unseen;
+        let fright = self.fright(target, voice);
         let child = &mut self.children[target];
         if !child.open() {
             return;
         }
         let looking = child.looking();
-        child.nerve += match voice {
-            Voice::Roar => 1.0,
-            Voice::Hiss if looking => 1.0,
-            Voice::Hiss => unseen,
-            Voice::Tap if looking => 0.5,
-            // Only a noise at the window. They look round.
-            Voice::Tap => 0.0,
-            Voice::Meow => unreachable!("handled above"),
-        };
+        child.nerve += fright;
         if child.nerve >= ENOUGH {
             self.scare(target);
         } else if voice == Voice::Tap {
@@ -585,16 +599,66 @@ impl Household {
         }
     }
 
+    /// How much of a whole fright `voice` is to child `i` as they are now.
+    fn fright(&self, i: usize, voice: Voice) -> f32 {
+        let looking = self.children[i].looking();
+        match voice {
+            Voice::Roar => 1.0,
+            Voice::Hiss if looking => 1.0,
+            Voice::Hiss => self.wits.unseen,
+            Voice::Tap if looking => 0.5,
+            // Only a noise at the window. They look round.
+            Voice::Tap | Voice::Meow => 0.0,
+        }
+    }
+
+    /// Whether `voice` is all that the child on the list still needs.
+    fn frightens(&self, voice: Voice) -> bool {
+        self.children[0].open() && self.children[0].nerve + self.fright(0, voice) >= ENOUGH
+    }
+
+    /// The scare is on its way: the lamp gutters, nobody moves, and the others
+    /// follow the look to the window.
+    fn hush(&mut self, voice: Voice) {
+        if voice == Voice::Tap {
+            // The claw is heard first, and the teeth come after it.
+            self.voice = Some((voice, 0.0));
+            self.events.push(Event::Voice(voice));
+        } else {
+            self.voice = None;
+        }
+        self.strike = Some(if voice == Voice::Roar { Voice::Roar } else { Voice::Hiss });
+        self.events.push(Event::Hush);
+        self.children[0].nerve = 0.0;
+        self.children[0].start(Act::Payoff);
+        for child in &mut self.children[1..] {
+            if child.open() && child.act != Act::Look {
+                child.start(Act::Look);
+            }
+        }
+    }
+
+    /// The jaws hit the glass. One of the others dives for a blanket and one leaps
+    /// off the stool; from a roar both hide.
+    fn land(&mut self, voice: Voice) {
+        self.voice = Some((voice, 0.0));
+        self.lamp = 1.7;
+        self.events.extend([Event::Voice(voice), Event::Yelp]);
+        self.hide(1);
+        if voice == Voice::Roar {
+            self.events.push(Event::Racket);
+            self.hide(2);
+        } else if self.children[2].open() {
+            self.children[2].start(Act::Startle);
+        }
+    }
+
+    /// Any child but the one on the list has something new, and only cries.
     fn scare(&mut self, i: usize) {
         let child = &mut self.children[i];
         child.nerve = 0.0;
-        self.events.push(Event::Yelp);
-        if i == 0 {
-            child.start(Act::Payoff);
-        } else {
-            child.start(Act::Cry);
-            self.events.push(Event::Cry);
-        }
+        child.start(Act::Cry);
+        self.events.extend([Event::Yelp, Event::Cry]);
     }
 
     fn hide(&mut self, i: usize) {
@@ -622,13 +686,14 @@ impl Household {
     /// One child's side of it.
     fn live(&mut self, i: usize, dt: f32, watched: bool) {
         let stared = watched && self.target() == i;
-        let Wits { stare, gap: [least, most], .. } = self.wits;
+        let Wits { stare, gap: [least, most], knit, .. } = self.wits;
         let next = least + (most - least) * self.random();
         // One at a time, so that there is always one to go for.
         let taken = (0..3).any(|j| j != i && self.children[j].act == Act::Look);
         let child = &mut self.children[i];
         let was = child.time;
-        child.time += dt;
+        let knitting = child.act == Act::Payoff && (payoff::BURROW..payoff::KNIT).contains(&was);
+        child.time += if knitting { dt * knit } else { dt };
         child.nerve = (child.nerve - dt / 14.0).max(0.0);
         let after = child.time;
         let passed = |t: f32| was < t && after >= t;
@@ -654,6 +719,7 @@ impl Household {
                 child.glance = next + 2.0;
             }
             Act::Payoff => {
+                let strike = if passed(payoff::STRIKE) { self.strike.take() } else { None };
                 if passed(payoff::BURROW) {
                     self.events.push(Event::Knit);
                 }
@@ -661,6 +727,9 @@ impl Household {
                     self.paid = true;
                     self.done.push(child.name);
                     self.events.push(Event::Done);
+                }
+                if let Some(voice) = strike {
+                    self.land(voice);
                 }
             }
             _ => {}
@@ -782,6 +851,38 @@ mod tests {
     }
 
     #[test]
+    fn the_lamp_gutters_in_silence_before_the_jaws() {
+        let mut play = Play::at_window();
+        play.time_it(0, hiss);
+        play.heard.clear();
+        play.run(payoff::STRIKE - 0.1, Paws::default(), false);
+        assert!(play.home.lamp < 0.35, "{}", play.home.lamp);
+        assert!(play.heard.is_empty() && play.home.voice.is_none(), "{:?}", play.heard);
+        play.run(0.15, Paws::default(), false);
+        assert_eq!(play.heard, [Event::Voice(Voice::Hiss), Event::Yelp, Event::Hide]);
+        assert!(play.home.lamp > 1.0);
+        assert_eq!(play.home.children.map(|c| c.act), [Act::Payoff, Act::Hide, Act::Startle]);
+    }
+
+    #[test]
+    fn socks_are_knitted_faster_after_the_third() {
+        let mut took = Vec::new();
+        for scared in [2, 3] {
+            let mut play = Play::at_window();
+            play.home.wits = Wits::after(scared);
+            play.time_it(0, hiss);
+            let mut steps = 0;
+            while !play.home.paid() {
+                play.step(Paws::default(), false);
+                steps += 1;
+            }
+            took.push(steps as f32 * DT);
+        }
+        assert!((took[0] - payoff::SLAP).abs() < 0.05, "{took:?}");
+        assert!(took[1] < took[0] - 0.6, "{took:?}");
+    }
+
+    #[test]
     fn a_badly_timed_hiss_only_startles_and_a_second_finishes_it() {
         let mut play = Play::at_window();
         let gaze = play.gaze(0);
@@ -862,6 +963,9 @@ mod tests {
         let mut play = Play::at_window();
         let gaze = play.gaze(0);
         play.step(Paws { roar: true, ..gaze }, false);
+        assert!(!play.heard.contains(&Event::Voice(Voice::Roar)));
+        play.run(payoff::STRIKE + 0.05, gaze, false);
+        assert!(play.heard.contains(&Event::Voice(Voice::Roar)));
         let acts = play.home.children.map(|c| c.act);
         assert_eq!(acts, [Act::Payoff, Act::Hide, Act::Hide]);
         // At the wrong child, the one on the list hides too.

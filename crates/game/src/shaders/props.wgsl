@@ -70,10 +70,9 @@ fn planks(colour: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
     let x = at.x / 0.21 + 100.0;
     let pixel = fwidth(x);
     let board = i32(floor(x));
-    let tone = 0.82 + 0.36 * hash21(vec2(board, 3));
-    let grain = noise(vec2(at.x * 55.0, at.y * 2.5 + hash21(vec2(board, 8)) * 40.0)).x - 0.5;
+    let tone = 0.86 + 0.14 * floor(hash21(vec2(board, 3)) * 3.0);
     let gap = 0.5 - abs(fract(x) - 0.5);
-    return colour * tone * (1.0 + 0.32 * grain * (1.0 - smoothstep(0.1, 0.6, pixel))) * (1.0 - 0.6 * line(gap, 0.035, pixel));
+    return colour * tone * (1.0 - 0.6 * line(gap, 0.035, pixel));
 }
 
 // Grey cloth mended so often that it is mostly patches, each sewn on with big stitches.
@@ -86,7 +85,7 @@ fn patched(colour: vec3<f32>, own: vec3<f32>, unit: vec3<f32>) -> vec3<f32> {
     let edge = max(q.x, q.y);
     let pixel = fwidth(p.x) + fwidth(p.y);
     if kind < 0.42 || pixel > 0.9 {
-        return colour * (0.93 + 0.14 * noise(p * 6.0).x);
+        return colour;
     }
     let on = smoothstep(0.42 + pixel * 0.5, 0.42 - pixel * 0.5, edge);
     let cloth = mix(vec3(0.33, 0.32, 0.31), vec3(0.10, 0.10, 0.115), step(0.72, kind));
@@ -101,7 +100,7 @@ fn wool(colour: vec3<f32>, unit: vec3<f32>, own: vec3<f32>) -> vec3<f32> {
     let over = step(0.0, sin(unit.x * 4.0 + unit.y * 3.0 + unit.z * 5.0));
     let thread = 0.5 + 0.5 * sin(select(p, q, over > 0.5));
     let shown = 1.0 - smoothstep(0.8, 2.5, fwidth(p));
-    return colour * mix(0.85, 0.62 + 0.46 * thread, shown);
+    return colour * mix(0.92, 0.82 + 0.2 * step(0.5, thread), shown);
 }
 
 fn wicker(colour: vec3<f32>, unit: vec3<f32>, own: vec3<f32>) -> vec3<f32> {
@@ -197,7 +196,7 @@ fn fragment(in: Surface) -> @location(0) vec4<f32> {
         case EYE: { colour = eye; }
         case FUR: {
             let tuft = noise(vec2(in.own.x * 38.0 + in.own.z * 21.0, in.own.y * 9.0)).x;
-            colour = colour * (0.5 + 1.1 * tuft);
+            colour = colour * (0.8 + 0.5 * step(0.55, tuft));
         }
         default: {}
     }
@@ -206,11 +205,11 @@ fn fragment(in: Surface) -> @location(0) vec4<f32> {
     if in.outdoors > 0.5 {
         let facing = dot(n, frame.moon.xyz);
         if paint == SNOW {
-            let light = painted(clamp(facing * 0.95 + 0.25, 0.0, 1.0), 5.0);
+            let light = painted(clamp(facing * 0.95 + 0.25, 0.0, 1.0), 2.0);
             colour = mix(SNOW_SHADE, SNOW_LIT, light) + AURORA * 0.05 * max(n.y, 0.0) * dark();
             colour += spill(world, n) * 0.5;
         } else {
-            let light = painted(clamp(facing * 0.8 + 0.3, 0.0, 1.0), 5.0);
+            let light = painted(clamp(facing * 0.8 + 0.3, 0.0, 1.0), 2.0);
             colour = colour * mix(vec3(0.20, 0.27, 0.46), vec3(1.25, 1.45, 1.8), light) + AURORA * 0.012 * max(n.y, 0.0) * dark();
             colour += in.colour.xyz * spill(world, n) * 1.6;
         }
@@ -222,11 +221,11 @@ fn fragment(in: Surface) -> @location(0) vec4<f32> {
     let range = length(to_lamp);
     let facing = dot(n, to_lamp / range);
     let reach = 1.0 / (1.0 + 0.055 * range * range);
-    let light = painted(clamp(facing * 0.55 + 0.45, 0.0, 1.0), 4.0) * reach * frame.lamp.w;
-    var lit = colour * (vec3(2.35, 1.62, 0.92) * light + vec3(0.155, 0.115, 0.125) * (0.7 + 0.3 * n.y));
+    let light = painted(clamp(facing * 0.55 + 0.45, 0.0, 1.0), 2.0) * reach * frame.lamp.w;
+    var lit = colour * (vec3(2.35, 1.62, 0.92) * light + vec3(0.155, 0.115, 0.125) * 0.8);
     // A dark edge, like a line drawn round it.
     if paint != FUR && paint != PLANKS && paint != EYE {
-        lit *= 1.0 - 0.45 * smoothstep(0.62, 0.92, edge);
+        lit *= 1.0 - 0.45 * smoothstep(0.76, 0.80, edge);
     }
     if paint == FUR {
         lit += vec3(0.30, 0.17, 0.08) * pow(edge, 3.0) * light;

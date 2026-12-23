@@ -27,12 +27,15 @@ mod bridge {
         /// cat is at a window, whether a paw came down, and whether it is morning.
         pub fn mood(minutes: f32, rush: f32, near: f32, window: bool, paw: bool, over: bool);
         /// The list of who to visit, a line each: `=village<tab>way`, then its names,
-        /// with a dash before those done.
+        /// with a dash before those done. The goal has `<tab>*` after its way.
         pub fn names(list: &str);
         /// Whether the cat is looking in at a window, where the keys mean other things, and
         /// whether the right child is having the fright, when nothing may cover it.
         #[wasm_bindgen(js_name = atWindow)]
         pub fn at_window(is: bool, scaring: bool);
+        /// Where the goal is on the picture, -1 to 1 right and up, and which side it is
+        /// off to: -1 left, 1 right, 0 when it can be seen. Asked every frame.
+        pub fn marker(show: bool, x: f32, y: f32, side: f32);
         /// Different every time the page loads.
         pub fn moment() -> f32;
         /// The first picture is on screen.
@@ -81,6 +84,7 @@ mod bridge {
     pub fn mood(_: f32, _: f32, _: f32, _: bool, _: bool, _: bool) {}
     pub fn names(_: &str) {}
     pub fn at_window(_: bool, _: bool) {}
+    pub fn marker(_: bool, _: f32, _: f32, _: f32) {}
     pub fn moment() -> f32 {
         std::process::id() as f32
     }

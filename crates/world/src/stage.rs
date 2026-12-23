@@ -12,6 +12,7 @@ use glam::{Affine3A, Mat3A, Quat, Vec2, Vec3, Vec3A, vec2, vec3};
 use crate::buildings::Kind;
 use crate::night::SETTLE;
 use crate::scare::{Act, Child, Clothes, Household, PLINTH, Room, SEATS, SILL, View, Voice, WINDOW, payoff};
+use crate::trail::{PANEL, SWING, Thing};
 use crate::{lerp, smoothstep};
 
 /// Each one fits a cube from -1 to 1.
@@ -166,11 +167,12 @@ pub fn build(home: &Household, now: f64, near: bool) -> Vec<Prop> {
     stage.props
 }
 
-/// A far window as the cat sees it: a point of orange above the house.
-pub fn beacon(window: Vec3, away: f32, show: f32) -> Prop {
+/// A far window as the cat sees it: a point of orange above the house, and twice
+/// as large in the village it is on its way to.
+pub fn beacon(window: Vec3, away: f32, show: f32, goal: bool) -> Prop {
     let mut stage = Stage { outdoors: true, ..Stage::default() };
     // Grows with distance, so that it stays a few pixels across.
-    let size = (away * 0.0024 * show).max(0.05);
+    let size = (away * if goal { 0.0075 } else { 0.0038 } * show).max(0.05);
     let at = window + Vec3::Y * (3.0 + size);
     stage.ball(Affine3A::IDENTITY, at, Vec3::splat(size), [2.6, 0.62, 0.05]).paint = Paint::Glow;
     stage.props[0]
@@ -204,6 +206,95 @@ pub fn pail(at: [f32; 3], since: f32) -> Vec<Prop> {
         stage.rod(Shape::Tube, on, vec3(side * 0.30, 0.70, 0.0), vec3(side * 0.14, 1.05, 0.0), 0.025, rim);
     }
     stage.rod(Shape::Tube, on, vec3(-0.14, 1.05, 0.0), vec3(0.14, 1.05, 0.0), 0.035, rim);
+    stage.props
+}
+
+/// What stands or slides ahead of the cat between villages. A lantern on each, so
+/// that it shows from far enough off to do something about it.
+pub fn trail(thing: &Thing, eye: Vec3, now: f64) -> Vec<Prop> {
+    let mut stage = Stage { outdoors: true, ..Stage::default() };
+    let now = (now % 3600.0) as f32;
+    let lantern = |stage: &mut Stage, on: Affine3A, at: Vec3| {
+        let away = on.transform_point3(at).distance(eye);
+        stage.ball(on, at, Vec3::splat((away * 0.0035).max(0.28)), [2.6, 0.75, 0.08]).paint = Paint::Glow;
+    };
+    let drift = |[x, y, z]: [f32; 3], yaw: f32| Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), vec3(x, y, z));
+    match thing {
+        Thing::Racks { pieces, yaw } => {
+            for (i, piece) in pieces.iter().enumerate() {
+                // Knocked flat, away from the cat.
+                let fall = piece.broken.map_or(0.0, |t| (t * 5.0).min(1.0));
+                let on = drift(piece.at, *yaw) * Affine3A::from_rotation_x(-1.45 * fall * fall);
+                let half = PANEL * 0.5;
+                for side in [-1.0, 1.0] {
+                    let top = vec3(side * (half - 0.4), 3.3, 0.0);
+                    for back in [-0.9, 0.9] {
+                        stage.rod(Shape::Tube, on, vec3(top.x, -0.6, back), top, 0.13, OAK);
+                    }
+                }
+                stage.rod(Shape::Tube, on, vec3(-half, 3.1, 0.0), vec3(half, 3.1, 0.0), 0.11, OAK);
+                for k in 0..5 {
+                    let x = (k as f32 - 2.0) * 1.7;
+                    let sway = (now * 1.7 + x + i as f32).sin() * 0.12;
+                    stage.rod(Shape::Cone, on, vec3(x + sway, 1.3, 0.0), vec3(x, 3.0, 0.0), 0.3, CREAM);
+                }
+                if i % 2 == 0 {
+                    lantern(&mut stage, on, vec3(0.0, 3.7, 0.0));
+                }
+            }
+        }
+        Thing::Cairns { pieces, yaw } => {
+            for piece in pieces {
+                let on = drift(piece.at, *yaw);
+                let since = piece.broken.unwrap_or(0.0);
+                for k in 0..5 {
+                    let k = k as f32;
+                    // The stones go on over one another the way the cat was going.
+                    let fly = since.min(1.0) * vec3((k * 2.4).sin() * 5.0, 0.0, -4.0 - k * 2.5);
+                    let lift = if since > 0.0 { (since * 6.0 - since * since * 9.0).max(-1.15 * k) } else { 0.0 };
+                    let at = vec3((k * 1.9).sin() * 0.25, 0.6 + k * 1.15, 0.0) + fly + Vec3::Y * lift;
+                    let r = 2.3 - k * 0.38;
+                    stage.ball(on, at, vec3(r, 0.75, r * 0.9), [0.10, 0.11, 0.14]);
+                    stage.ball(on, at + Vec3::Y * 0.38, vec3(r * 0.8, 0.45, r * 0.72), WHITE).paint = Paint::Snow;
+                }
+                if since == 0.0 {
+                    lantern(&mut stage, on, vec3(0.0, 6.5, 0.0));
+                }
+            }
+        }
+        Thing::Lad { at, yaw, time, caught, .. } => {
+            let t = caught.unwrap_or(0.0);
+            let on = drift(*at, *yaw + SWING * (time * 0.9).sin()) * Affine3A::from_scale(Vec3::splat(1.7));
+            // The sled stops where it was; he goes up, over, and head first into a drift.
+            let sled = on * Affine3A::from_rotation_z((t * 6.0).min(2.6));
+            for side in [-0.5, 0.5] {
+                stage.rod(Shape::Tube, sled, vec3(side, 0.12, 1.2), vec3(side, 0.12, -1.3), 0.07, OAK);
+                stage.rod(Shape::Tube, sled, vec3(side, 0.12, -1.3), vec3(side, 0.55, -1.7), 0.07, OAK);
+            }
+            stage.block(sled, vec3(-0.65, 0.3, -1.2), vec3(0.65, 0.42, 1.2), BOARDS, Paint::Planks);
+            stage.ball(sled, vec3(0.0, 0.95, 0.75), vec3(0.6, 0.65, 0.55), CREAM).paint = Paint::Patched;
+            let up = (7.0 * t - 7.0 * t * t).max(if t > 0.0 { -0.5 } else { 0.0 });
+            let over = (t * 3.0 * PI).min(3.0 * PI);
+            let kick = (now * 14.0).sin() * if t > 0.0 { 0.35 } else { 0.05 };
+            let lad = on
+                * Affine3A::from_translation(vec3(0.0, 1.0 + up, -0.3 - 4.0 * t.min(1.0)))
+                * Affine3A::from_rotation_x(-over);
+            stage.ball(lad, Vec3::ZERO, vec3(0.42, 0.6, 0.4), RED);
+            stage.ball(lad, vec3(0.0, 0.78, 0.0), Vec3::splat(0.3), SKIN);
+            stage.ball(lad, vec3(0.0, 0.62, -0.18), vec3(0.24, 0.3, 0.18), WHITE);
+            stage.rod(Shape::Cone, lad, vec3(0.0, 0.92, 0.0), vec3(0.0, 1.7, 0.18), 0.32, RED);
+            stage.ball(lad, vec3(0.0, 1.7, 0.18), Vec3::splat(0.1), WHITE);
+            for side in [-1.0, 1.0] {
+                let foot = vec3(side * 0.3, -0.75, -0.55 + side * kick);
+                stage.limb(lad, [vec3(side * 0.2, -0.4, 0.0), vec3(side * 0.28, -0.45, -0.4), foot], 0.13, GREY, Paint::Plain);
+                let hand = vec3(side * 0.7, 0.35 + kick * side, -0.35);
+                stage.limb(lad, [vec3(side * 0.36, 0.3, 0.0), vec3(side * 0.6, 0.15, -0.1), hand], 0.11, RED, Paint::Plain);
+            }
+            if t == 0.0 {
+                lantern(&mut stage, on, vec3(0.0, 3.1, 0.2));
+            }
+        }
+    }
     stage.props
 }
 
@@ -443,8 +534,8 @@ fn room(stage: &mut Stage, home: &Household, now: f32, near: bool) {
     stage.rod(Shape::Tube, lamp, Vec3::ZERO, vec3(0.0, drop + 0.2, 0.0), 0.012, OAK);
     stage.rod(Shape::Cone, lamp, vec3(0.0, drop + 0.1, 0.0), vec3(0.0, drop + 0.3, 0.0), 0.2, [0.35, 0.2, 0.06]);
     stage.rod(Shape::Tube, lamp, vec3(0.0, drop - 0.2, 0.0), vec3(0.0, drop - 0.11, 0.0), 0.12, [0.35, 0.2, 0.06]);
-    let shine = 1.0 + 0.1 * (now * 9.1).sin();
-    let flame = stage.ball(lamp, vec3(0.0, drop, 0.0), vec3(0.085, 0.125, 0.085), [5.0 * shine, 2.1 * shine, 0.5]);
+    let shine = (1.0 + 0.1 * (now * 9.1).sin()) * home.lamp.min(1.3);
+    let flame = stage.ball(lamp, vec3(0.0, drop, 0.0), vec3(0.085, 0.125, 0.085), [5.0 * shine, 2.1 * shine, 0.5 * shine]);
     flame.paint = Paint::Glow;
     if !near {
         return;
@@ -749,7 +840,19 @@ fn scared(pose: &mut Pose, home: &Household, child: &Child, now: f32) {
     pose.brow = -1.0;
     pose.eyes = [0.0, 0.0];
     pose.hair = 1.0;
-    if child.reaction != 0 && (LAND..KNIT).contains(&t) {
+    if t < STRIKE {
+        // It has seen, and cannot look away. The breath goes in and stays there.
+        let dread = smoothstep(0.0, STRIKE, t);
+        pose.wide = lerp(1.3, 1.9, dread);
+        pose.pupil = lerp(0.3, 0.13, dread);
+        pose.hair = 0.5 * dread;
+        pose.head = [-side * 0.7, 0.12];
+        pose.eyes = [-side * 0.75, 0.12 + 0.15 * dread];
+        pose.mouth = [lerp(0.25, 0.08, dread), 0.6];
+        pose.stretch = 1.0 + 0.1 * dread;
+        pose.at.x += 0.006 * dread * (t * 90.0).sin();
+        pose.hands = [vec3(-0.12, 0.98, 0.36), vec3(0.12, 0.98, 0.36)];
+    } else if child.reaction != 0 && (LAND..KNIT).contains(&t) {
         fright(pose, child, seat, now);
     } else if t < FREEZE {
         // Everything stops, stretched tall.
@@ -1243,15 +1346,19 @@ fn cat_at_the_glass(stage: &mut Stage, home: &Household, now: f32) {
         Voice::Tap => 0.0,
         Voice::Meow => MEW,
     };
+    let scaring = home.children[0].act == Act::Payoff && home.children[0].time < payoff::KNIT;
     let jaws = smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(length - 0.15, length, t));
     // A meow keeps the eye at the glass: no teeth, only a sorry look.
     if voice != Voice::Meow && jaws > 0.02 && t < length {
-        mouth(stage, jaws, if voice == Voice::Roar { 1.0 } else { 0.66 }, now);
+        // A proper scare is thrown at the glass from the dark, and squashes on it.
+        let wide = if voice == Voice::Roar { 1.0 } else { 0.66 };
+        let hit = 1.0 + 0.9 * (-t * 11.0).exp() * (t * 26.0).cos();
+        mouth(stage, jaws, if scaring { 1.15 * hit.max(0.7) } else { wide }, now);
     } else {
         let content = home.paid();
         let look = vec3(gx, gy, 1.1) - centre;
         let hunting = smoothstep(0.3, 1.2, home.children[home.target()].nerve + 0.35);
-        // A slow blink says it is pleased.
+        // How far open the lids are. A slow blink says it is pleased.
         let beat = if content { (now * 1.5).sin() * 0.5 + 0.5 } else { ((now % 4.7) / 0.14 - 1.0).abs().min(1.0) };
         // Huge dark pupils and heavy lids, for as long as the meow lasts.
         let sorry = if voice == Voice::Meow { jaws } else { 0.0 };
@@ -1259,9 +1366,17 @@ fn cat_at_the_glass(stage: &mut Stage, home: &Household, now: f32) {
         let lids = lids * (1.0 - 0.3 * sorry);
         let after = if matches!(voice, Voice::Hiss | Voice::Roar) { (1.0 - (t - length) * 1.5).clamp(0.0, 1.0) } else { 0.0 };
         let pupil = lerp(lerp(0.3, 0.75, hunting.max(after)), 0.9, sorry) + 0.03 * (now * 1.3).sin();
+        // Just before it strikes the pupil opens until there is hardly any gold,
+        // and it does not blink. It turns in from the child to stare into the room,
+        // or half of that would be behind the window frame.
+        let t = home.children[0].time;
+        let coming = scaring && t < payoff::STRIKE;
+        let swell = if coming { smoothstep(0.0, 0.6, t) } else { 0.0 };
+        let pupil = lerp(pupil, 1.0, swell);
+        let lids = if coming { 1.0 } else { lids };
         let eye = stage.ball(on, centre, Vec3::splat(1.33), GOLD);
         eye.paint = Paint::CatEye;
-        eye.extra = [look.x / look.z, look.y / look.z, pupil, lids];
+        eye.extra = [look.x / look.z * lerp(1.0, 0.25, swell), look.y / look.z, pupil, lids];
     }
     if voice == Voice::Tap && t < 0.75 {
         claw(stage, t, gx);
@@ -1357,6 +1472,39 @@ mod tests {
                     let volume = prop.at.matrix3.determinant();
                     assert!(volume > 0.0, "{act:?} at {time} is inside out: {prop:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_eye_stares_wide_open_until_the_jaws_come() {
+        let mut home = home();
+        home.voice = None;
+        home.paws.gaze = [-2.0, 1.0];
+        for tick in 0..((payoff::STRIKE / 0.05) as usize) {
+            let time = tick as f32 * 0.05;
+            home.view = View::Inside { time: 5.0 + time };
+            (home.children[0].act, home.children[0].time) = (Act::Payoff, time);
+            // Every moment of the clock, so that a blink would be caught.
+            for now in 0..50 {
+                let props = build(&home, now as f64 * 0.1, true);
+                let eye = props.iter().find(|prop| prop.paint == Paint::CatEye).expect("an eye at the glass");
+                let [across, _, pupil, open] = eye.extra;
+                assert_eq!(open, 1.0, "at {time}");
+                assert!(time < 0.6 || pupil > 0.95, "{pupil} at {time}");
+                assert!(time < 0.6 || across.abs() < 0.25, "{across} at {time}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_flame_stays_warm_as_it_gutters() {
+        let mut home = home();
+        for lamp in [0.1, 0.3, 1.0, 1.7] {
+            home.lamp = lamp;
+            for flame in build(&home, 0.0, true).iter().filter(|prop| prop.paint == Paint::Glow) {
+                let [red, green, blue] = flame.colour;
+                assert!(red > green && green > blue, "{:?} with the lamp at {lamp}", flame.colour);
             }
         }
     }

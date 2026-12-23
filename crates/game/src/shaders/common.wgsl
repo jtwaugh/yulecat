@@ -143,10 +143,11 @@ fn with_fog(colour: vec3<f32>, dir: vec3<f32>, distance: f32) -> vec3<f32> {
     return mix(lit, sky_base(vec3(dir.x, max(dir.y, 0.02), dir.z)), amount);
 }
 
-// Flat painted steps of light with softened joins.
+// Light in flat sheets, like cut paper: two steps make three tones. The joins are
+// only soft enough not to crawl.
 fn painted(light: f32, steps: f32) -> f32 {
     let x = clamp(light, 0.0, 1.0) * steps;
-    return (floor(x) + smoothstep(0.3, 0.7, fract(x))) / steps;
+    return (floor(x) + smoothstep(0.45, 0.55, fract(x))) / steps;
 }
 
 fn finish(colour: vec3<f32>) -> vec4<f32> {

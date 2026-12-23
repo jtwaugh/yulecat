@@ -254,6 +254,8 @@ pub struct Cat {
     pub kicks: Vec<Kick>,
     /// Paws put down since whoever listens for them last looked.
     pub paws: u32,
+    /// 1 when a feat on the way has put the wind at its back, dying away after.
+    pub wind: f32,
     phase: f32,
     coil: f32,
     /// m/s upwards now, in a leap.
@@ -340,6 +342,7 @@ impl Cat {
             side: 1.0,
             clock: 0.0,
             backing: 0.0,
+            wind: 0.0,
             turning: 0.0,
             room: terrain.buildings.clearance(x, z),
             roaring: None,
@@ -352,6 +355,20 @@ impl Cat {
             cat.feet[i] = Foot { at, from: at, phase: WALK_PHASE[i], ..Foot::default() };
         }
         cat
+    }
+
+    /// Runs into something at `at` that gives way: it keeps `share` of its speed.
+    pub fn stumble(&mut self, share: f32, at: [f32; 3]) {
+        let hard = (self.speed / TROT).min(1.0);
+        self.speed *= share;
+        self.wind = 0.0;
+        self.squash[1] -= 5.0 * hard;
+        let [fx, fz] = self.forward();
+        for i in 0..10 {
+            let (sin, cos) = (i as f32 * std::f32::consts::TAU / 10.0).sin_cos();
+            let velocity = [fx * self.speed * 0.5 + cos * 7.0, 8.0, fz * self.speed * 0.5 + sin * 7.0];
+            self.kicks.push(Kick { at: [at[0], at[1] + 1.0, at[2]], velocity, amount: 2.0 * hard });
+        }
     }
 
     pub fn forward(&self) -> [f32; 2] {
@@ -441,6 +458,7 @@ impl Cat {
 
     pub fn step(&mut self, dt: f32, now: f64, drive: Drive, terrain: &Terrain, prints: &mut Prints) {
         self.clock += dt;
+        self.wind = (self.wind - dt / 5.0).max(0.0);
         self.landed = (self.landed - dt / 0.45).max(0.0);
         // The renderer may be hidden; do not hoard snow for it.
         if self.kicks.len() > 400 {
@@ -520,7 +538,7 @@ impl Cat {
         let coiling = self.coil > 0.0;
 
         let top = if drive.sprint && drive.forward > 0.0 {
-            SPRINT
+            SPRINT * (1.0 + 0.2 * self.wind)
         } else if drive.creep {
             CREEP
         } else {
@@ -660,7 +678,7 @@ impl Cat {
         // throws the hindquarters round: a skidding hairpin.
         let speed = self.speed.abs();
         let hairpin = if drive.forward < 0.0 { 1.3 * smoothstep(CREEP * 2.0, TROT * 0.4, speed) } else { 0.0 };
-        let turn = -drive.turn * (2.0 + hairpin) * grip / (1.0 + speed / 28.0)
+        let turn = -drive.turn * (2.0 + hairpin) * grip / (1.0 + speed / 50.0)
             * lerp(0.6, 1.0, smoothstep(0.0, 1.5, speed));
         let was = self.place();
         let asked = -drive.turn * (1.0 - (self.sway.abs() / 1.0).min(1.0));
@@ -1460,9 +1478,17 @@ impl Cat {
         foot.swing = None;
         foot.curl = 0.0;
         self.paws += 1;
+        let at = foot.at;
+        if self.gallop > 0.3 {
+            // Each paw of a gallop bursts the snow, which is carried some of the way.
+            let [fx, fz] = self.forward();
+            let along = self.speed * 0.55;
+            let amount = self.gallop * if i < 2 { 0.35 } else { 0.6 };
+            self.kicks.push(Kick { at, velocity: [fx * along, 3.5, fz * along], amount });
+        }
         prints.push(Print {
-            x: foot.at[0],
-            z: foot.at[2],
+            x: at[0],
+            z: at[2],
             yaw: self.yaw,
             time: now,
             kind: Kind::Paw,
@@ -1545,9 +1571,9 @@ impl Cat {
         if i >= 2 {
             out += FEET[i][0].signum() * 0.3 * self.gallop;
         }
-        // Gathered, the hind feet come right up under the chest, and the forefeet
-        // land stretched well out ahead.
-        let gather = if i < 2 { 0.45 } else { 0.28 } * self.gallop;
+        // Gathered, the hind feet come through past where the forefeet left the
+        // snow, and the forefeet land stretched well out ahead.
+        let gather = if i < 2 { 0.45 } else { 1.0 } * self.gallop;
         let [x, z] = self.under(FEET[i][0] + out, FEET[i][1] - reach - gather);
         let landing = [x, terrain.height(x, z), z];
 
@@ -1856,13 +1882,14 @@ impl Cat {
         // feet, then doubled up as they swing in under the chest.
         // Uphill the haunches sink deeper and drive harder.
         let climb = run * smoothstep(0.05, 0.45, self.pitch);
-        pose.lift += run * (-0.08 + 0.3 * wave(0.42)) - climb * 0.3 * (1.0 - wave(0.42));
+        pose.lift += run * (-0.08 + 0.17 * wave(0.42)) - climb * 0.3 * (1.0 - wave(0.42));
         // The back is longest in the flight after the hind feet leave the snow and
         // roundest as they reach it again. It bends most at the loins.
         pose.arch += run * (0.07 - 0.21 * wave(0.38));
         pose.tuck += run * (0.12 - 0.4 * wave(0.43)) - climb * 0.08 * wave(0.43);
-        pose.tilt += run * 0.14 * wave(0.22);
-        pose.neck += run * 0.1 * wave(0.55);
+        pose.tilt += run * 0.07 * wave(0.22);
+        // The neck gives against the back, so that the head runs level.
+        pose.neck += run * 0.03 * wave(0.55);
         // The tail lifts high as the body stretches, and droops and hooks as it
         // gathers.
         let long = 0.6 + 0.2 * wave(0.45);

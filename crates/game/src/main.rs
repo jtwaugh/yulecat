@@ -174,6 +174,9 @@ fn main() {
 /// minutes after midnight.
 fn new_night(terrain: &Terrain, seed: u32) -> Night {
     let mut night = Night::new(terrain, seed, page::number("night", LENGTH).max(10.0));
+    if let Some(kind) = page::param("meet") {
+        night.trail.soon(kind.parse().unwrap_or(0));
+    }
     night.clock = night.length * (page::number("hour", 0.0) / SUNRISE).clamp(0.0, 1.0);
     night
 }
@@ -293,6 +296,8 @@ fn play(
     prints.expire(*now);
     let shake = page::on("shake");
     *shot = visit.film(camera.follow(dt, cat, drive.creep, shake, terrain), aspect, shake);
+    let [x, y, side] = visit.marker(*shot, aspect, cat).unwrap_or([f32::NAN; 3]);
+    page::marker(!x.is_nan(), x, y, side);
     page::at_window(visit.inside(), visit.scaring());
     page::hour(visit.night.minutes());
     let rush = ((cat.speed.abs() - WALK) / (SPRINT - WALK)).clamp(0.0, 1.0).sqrt();

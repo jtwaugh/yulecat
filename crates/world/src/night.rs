@@ -8,6 +8,7 @@ use crate::buildings::Kind;
 use crate::cat::{CREEP, Cat, State};
 use crate::scare::{Event, Household, Paws, Room, View, Wits};
 use crate::terrain::Terrain;
+use crate::trail::{Met, Trail};
 
 /// Real seconds from midnight to sunrise.
 pub const LENGTH: f32 = 720.0;
@@ -101,9 +102,9 @@ pub struct Tally {
 }
 
 impl Tally {
-    fn new(scared: u32, of: u32, to_spare: u32, grace: u32) -> Self {
+    fn new(scared: u32, of: u32, to_spare: u32, grace: u32, feats: u32) -> Self {
         // Grace counts for as much as there is something to be graceful about.
-        let score = scared * (1000 + 2 * grace) + SPARE * to_spare;
+        let score = scared * (1000 + 2 * grace) + SPARE * to_spare + feats;
         Self { scared, of, to_spare, grace, score }
     }
 }
@@ -111,6 +112,9 @@ impl Tally {
 pub struct Night {
     pub homes: Vec<Household>,
     pub pails: Vec<Pail>,
+    /// What it meets between the villages, and the score that has brought.
+    pub trail: Trail,
+    pub feats: u32,
     church: Option<[f32; 2]>,
     bell: f32,
     /// Real seconds gone, and how many there are.
@@ -159,6 +163,8 @@ impl Night {
         Self {
             homes,
             pails,
+            trail: Trail::new(seed),
+            feats: 0,
             church,
             bell: SETTLE,
             clock: 0.0,
@@ -244,7 +250,7 @@ impl Night {
         let finishing = self.homes.iter().any(Household::finishing);
         if all || self.clock >= self.length && !finishing {
             let to_spare = if all && self.timed { (SUNRISE - self.minutes()) as u32 } else { 0 };
-            self.over = Some(Tally::new(self.scared(), of, to_spare, self.grace));
+            self.over = Some(Tally::new(self.scared(), of, to_spare, self.grace, self.feats));
             self.noises.push(Noise::Morning);
         }
         events
@@ -260,6 +266,24 @@ impl Night {
         for pail in &mut self.pails {
             pail.out |= pail.order < wits.pails && !self.homes[pail.home].paid();
         }
+    }
+
+    /// Moves on what the cat meets in open country. Call before the cat's own step.
+    /// Returns what happened there.
+    pub fn travel(&mut self, dt: f32, cat: &mut Cat, land: &Terrain) -> Vec<Met> {
+        if self.over.is_some() || self.homes.iter().any(|h| h.view != View::Outside) {
+            return Vec::new();
+        }
+        let homes: Vec<_> = self.homes.iter().map(|h| [h.window.at[0], h.window.at[2]]).collect();
+        self.trail.step(dt, &homes, cat, land);
+        let met = std::mem::take(&mut self.trail.met);
+        for met in &met {
+            let grace = met.grace();
+            self.lose((-grace).max(0) as u32);
+            self.grace = (self.grace + grace.max(0) as u32).min(GRACE);
+            self.feats += met.points();
+        }
+        met
     }
 
     fn lose(&mut self, grace: u32) {

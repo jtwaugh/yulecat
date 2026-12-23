@@ -3,6 +3,7 @@
 // purr, the paws and the music follow how things stand; see `ambience` below.
 (() => {
   let audio = null;
+  let still = 0; // until when everything but the scare itself holds its breath
   let out = null;
   let noise = null;
 
@@ -111,19 +112,51 @@
     gasp(at) {
       hush(at, [[0, 0], [0.16, 0.22], [0.22, 0]], { type: "bandpass", q: 2.5, hz: [[0, 900], [0.2, 2300]] });
     },
+    // The lamp sputters and everything else stops: see `still`.
+    hush(at) {
+      still = at + 0.72;
+      hush(at, [[0, 0], [0.02, 0.1], [0.09, 0.02], [0.14, 0.08], [0.24, 0]], { type: "bandpass", q: 2, hz: [[0, 1800], [0.24, 500]] });
+    },
     // The frozen moment first, then all of it.
     yelp(at) {
       const pitch = 1 + Math.random() * 0.25;
       tone(at + 0.14, "sawtooth", [[0, 420 * pitch], [0.1, 1150 * pitch], [0.42, 640 * pitch]], [[0, 0], [0.03, 0.38], [0.3, 0.3], [0.45, 0]], { type: "bandpass", q: 1.2, hz: [[0, 900], [0.1, 1900], [0.45, 1100]] }, [21, 45]);
-      hush(at + 0.8, [[0, 0], [0.02, 0.4], [0.16, 0]], { type: "lowpass", hz: [[0, 500], [0.16, 120]] });
+      hush(at + 0.63, [[0, 0], [0.02, 0.4], [0.16, 0]], { type: "lowpass", hz: [[0, 500], [0.16, 120]] });
     },
-    knit(at) {
+    // Lantern bells: something is ahead.
+    bells(at) {
+      [1320, 1760].forEach((hz, i) => tone(at + i * 0.13, "sine", [[0, hz], [0.4, hz]], [[0, 0], [0.01, 0.16], [0.5, 0]]));
+    },
+    sleigh(at) {
+      for (let i = 0; i < 14; i++) {
+        const hz = 2300 + (i % 3) * 260;
+        tone(at + i * 0.11, "triangle", [[0, hz], [0.08, hz]], [[0, 0], [0.005, i % 2 ? 0.07 : 0.13], [0.09, 0]]);
+      }
+    },
+    feat(at) {
+      hush(at, [[0, 0], [0.12, 0.25], [0.5, 0]], { type: "bandpass", q: 0.8, hz: [[0, 500], [0.2, 2400], [0.5, 900]] });
+      [659, 880].forEach((hz, i) => tone(at + 0.05 + i * 0.1, "triangle", [[0, hz], [0.3, hz]], [[0, 0], [0.01, 0.18], [0.35, 0]]));
+    },
+    caught(at) {
+      sounds.yelp(at);
+      sounds.feat(at + 0.4);
+    },
+    // Poles and stones.
+    clatter(at) {
+      hush(at, [[0, 0.7], [0.2, 0]], { type: "lowpass", hz: [[0, 900], [0.2, 150]] });
+      for (let i = 0; i < 7; i++) {
+        const hz = 240 + Math.random() * 380;
+        tone(at + i * 0.07 + Math.random() * 0.04, "triangle", [[0, hz], [0.07, hz * 0.7]], [[0, 0.32 - i * 0.035], [0.08, 0]]);
+      }
+    },
+    "quick knit": (at) => sounds.knit(at, 0.5),
+    knit(at, long = 1.2) {
       // Needles, faster and faster.
       let t = 0;
-      for (let i = 0; t < 2.3; i++) {
+      for (let i = 0; t < long; i++) {
         const hz = (i % 2 ? 1900 : 2350) * (1 + t * 0.12);
         tone(at + t, "square", [[0, hz], [0.02, hz * 0.8]], [[0, 0.11], [0.028, 0]], { type: "bandpass", q: 4, hz: [[0, hz], [0.03, hz]] });
-        t += Math.max(0.036, 0.11 - t * 0.06);
+        t += Math.max(0.036, 0.1 - t * 0.09);
       }
     },
     done(at) {
@@ -260,7 +293,7 @@
     if (!bed) build();
     const now = audio.currentTime;
     const to = (param, value, slow = 0.25) => param.setTargetAtTime(value, now, slow);
-    to(bed.all.gain, on ? 1 : 0, 0.08);
+    to(bed.all.gain, on && now > still ? 1 : 0, now > still ? 0.08 : 0.03);
     if (!on) return;
     const indoors = atWindow ? 0.12 : 1;
     // Near silence at a creep; a howl flat out.

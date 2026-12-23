@@ -165,21 +165,13 @@ fn shade(in: Strand, view: vec3<f32>, random: vec3<f32>, tuft: vec3<f32>, pale: 
     let facing = clamp(abs(dot(n, view)), 0.0, 1.0);
     let moon = clamp(dot(n, frame.moon.xyz) * 0.65 + 0.35, 0.0, 1.0);
     let depth = in.shell * in.shell; // dark at the roots
-    var colour = vec3(0.0035, 0.0045, 0.009) + vec3(0.013, 0.017, 0.030) * depth * (0.4 + random.x);
-    // A sheen across each hair, broken up tuft by tuft.
-    let halfway = normalize(view + frame.moon.xyz);
-    let bias = dot(along, halfway) + (tuft.z - 0.5) * 0.5;
-    let sheen = pow(max(1.0 - bias * bias, 0.0), 14.0) * moon;
-    colour += MOONLIGHT * 0.12 * painted(sheen, 3.0) * depth;
-    // A few pale hairs, like strokes of a dry brush.
-    let stroke = step(0.86, random.y) * smoothstep(0.25, 0.7, in.shell);
-    colour += vec3(0.10, 0.125, 0.18) * pale * stroke * (0.25 + 0.75 * moon);
-    // Snow and aurora always edge the cat with cold light.
-    let rim = pow(1.0 - facing, 3.0) * (0.08 + 0.92 * depth);
-    let above = 0.5 + 0.5 * n.y;
-    colour += (mix(vec3(0.20, 0.33, 0.58), vec3(0.12, 0.46, 0.38), above) * 0.24 + MOONLIGHT * 0.45 * moon * moon) * rim;
-    // Bounce from the snow below.
-    colour += vec3(0.016, 0.030, 0.062) * (1.0 - above) * (0.3 + depth);
+    // Black paper: one tone in the shade, one where the moon falls, each tuft all
+    // of a piece, so that the join between them is cut in points.
+    let lit = painted(moon + (tuft.z - 0.5) * 0.22, 2.0);
+    var colour = mix(vec3(0.0065, 0.0095, 0.020), vec3(0.034, 0.048, 0.088), lit) * (0.55 + 0.45 * depth);
+    // Snow and sky always edge the cat with cold light, in one thin sheet.
+    let rim = smoothstep(0.56, 0.62, 1.0 - facing + (tuft.x - 0.5) * 0.12) * (0.08 + 0.92 * depth) * 0.42;
+    colour += (vec3(0.17, 0.30, 0.52) * 0.24 + MOONLIGHT * 0.45 * lit * lit) * rim;
     colour += eye_glow(in.root) * (0.3 + depth);
     // Lamplight from the window it looks in at.
     colour += spill(in.relative + frame.camera.xyz, n) * (0.012 + 0.10 * depth * (0.4 + random.x) + 0.35 * rim);
