@@ -29,8 +29,7 @@ const AWAY: f32 = 45.0;
 /// How far a roar carries, in metres.
 pub const EARSHOT: f32 = 400.0;
 
-/// Seconds a child stares back at the window, and hides, and cries.
-const STARE: f32 = 1.8;
+/// Seconds a child hides, and cries, and jumps.
 const HIDE: f32 = 20.0;
 const CRY: f32 = 5.0;
 const JUMP: f32 = 0.8;
@@ -70,6 +69,32 @@ const NAMES: [&str; 40] = [
 /// How many ways a child can be built, and can take a proper scare.
 pub const DESIGNS: u8 = 6;
 pub const REACTIONS: u8 = 3;
+
+/// How sharp the children are tonight. Word goes round as more are scared.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wits {
+    /// Seconds a child stares back at the window: the time there is to hiss.
+    pub stare: f32,
+    /// The shortest and longest wait between one glance and the next, in seconds.
+    gap: [f32; 2],
+    /// What a hiss does to a child who is not looking, of a whole fright.
+    unseen: f32,
+    /// Milk pails put out by each house.
+    pub pails: usize,
+}
+
+impl Wits {
+    /// With this many already scared.
+    pub const fn after(scared: u32) -> Self {
+        match scared {
+            0..=1 => Self { stare: 2.6, gap: [2.0, 3.0], unseen: 0.5, pails: 1 },
+            2..=4 => Self { stare: 2.0, gap: [3.4, 5.8], unseen: 0.5, pails: 2 },
+            // From here a meow and a hiss at the back of a head are not enough.
+            5..=8 => Self { stare: 1.4, gap: [4.0, 6.0], unseen: 0.3, pails: 3 },
+            _ => Self { stare: 1.0, gap: [4.0, 7.0], unseen: 0.3, pails: 4 },
+        }
+    }
+}
 
 /// How a house is built and furnished.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,6 +200,8 @@ pub enum Event {
     Done,
     Cry,
     Hide,
+    /// A roar at the glass, loud enough to wake the house.
+    Racket,
     /// The house has someone new on the list.
     Renewed,
 }
@@ -244,6 +271,7 @@ pub struct Household {
     /// The village, as the list spells it.
     pub village: &'static str,
     pub children: [Child; 3],
+    pub wits: Wits,
     pub view: View,
     pub paws: Paws,
     /// The last sound the cat made here, and seconds since.
@@ -306,6 +334,7 @@ impl Household {
             room: Room::Parlour,
             village: "Ólafsvík",
             children: [child; 3],
+            wits: Wits::after(0),
             view: View::Outside,
             paws: Paws { gaze: [0.0, 1.0], ..Paws::default() },
             voice: None,
@@ -337,6 +366,12 @@ impl Household {
         matches!(self.view, View::Inside { .. })
     }
 
+    /// The right child has had the fright, and the sock is not up yet or the cat is
+    /// still watching.
+    pub fn finishing(&self) -> bool {
+        self.children[0].act == Act::Payoff && (!self.paid || self.inside())
+    }
+
     /// The child the eye is on.
     pub fn target(&self) -> usize {
         let off = |i: &usize| (SEATS[self.children[*i].seat][0] - self.paws.gaze[0]).abs();
@@ -359,14 +394,16 @@ impl Household {
             .filter(|n| !self.done.iter().rev().take(6).any(|d| d == n))
             .filter(|n| !self.taken.contains(n))
             .collect();
-        let first = self.pick(3);
+        // Never the same seat as last time, so it takes a look to know.
+        let first = if self.children[0].name.is_empty() {
+            self.pick(3)
+        } else {
+            (self.children[0].seat + 1 + self.pick(2)) % 3
+        };
         let flip = self.pick(2);
         let mut bright = vec![Clothes::Mittens, Clothes::Scarf, Clothes::Hat];
-        let was = self.children[0].seat;
         for i in 0..3 {
             let name = names.remove(self.pick(names.len()));
-            // Never the same seat as last time, so it takes a look to know.
-            let first = if first == was { (first + 1) % 3 } else { first };
             let seat = if i == 0 { first } else { (first + 1 + (i - 1 + flip) % 2) % 3 };
             let clothes = if i == 0 { Clothes::Patched } else { bright.remove(self.pick(bright.len())) };
             let glance = 2.0 + 1.6 * i as f32 + self.random();
@@ -498,10 +535,15 @@ impl Household {
         }
         let target = self.target();
         if voice == Voice::Roar {
+            // Nobody minds a victory roar.
+            if self.children[0].act != Act::Payoff {
+                self.events.push(Event::Racket);
+            }
             for i in (0..3).filter(|i| *i != target) {
                 self.hide(i);
             }
         }
+        let unseen = self.wits.unseen;
         let child = &mut self.children[target];
         if !child.open() {
             return;
@@ -510,7 +552,7 @@ impl Household {
         child.nerve += match voice {
             Voice::Roar => 1.0,
             Voice::Hiss if looking => 1.0,
-            Voice::Hiss => 0.5,
+            Voice::Hiss => unseen,
             Voice::Tap if looking => 0.5,
             // Only a noise at the window. They look round.
             Voice::Tap => 0.0,
@@ -519,10 +561,11 @@ impl Household {
         if child.nerve >= ENOUGH {
             self.scare(target);
         } else if voice == Voice::Tap {
+            // Tapping again does not hold a look that is already ending.
             if !looking {
+                child.start(Act::Look);
                 self.events.push(Event::Gasp);
             }
-            self.children[target].start(Act::Look);
         } else {
             child.start(Act::Startle);
         }
@@ -579,7 +622,8 @@ impl Household {
     /// One child's side of it.
     fn live(&mut self, i: usize, dt: f32, watched: bool) {
         let stared = watched && self.target() == i;
-        let next = 3.4 + 2.4 * self.random();
+        let Wits { stare, gap: [least, most], .. } = self.wits;
+        let next = least + (most - least) * self.random();
         // One at a time, so that there is always one to go for.
         let taken = (0..3).any(|j| j != i && self.children[j].act == Act::Look);
         let child = &mut self.children[i];
@@ -596,7 +640,7 @@ impl Household {
                     self.events.push(Event::Gasp);
                 }
             }
-            Act::Look if after > STARE => {
+            Act::Look if after > stare => {
                 child.start(Act::Busy);
                 child.glance = next;
             }
@@ -832,6 +876,55 @@ mod tests {
     }
 
     #[test]
+    fn a_roar_at_the_glass_is_heard_but_a_victory_roar_is_not_minded() {
+        let mut play = Play::at_window();
+        let gaze = play.gaze(0);
+        play.step(Paws { roar: true, ..gaze }, false);
+        play.run(3.0, gaze, false);
+        play.step(Paws { roar: true, ..gaze }, false);
+        assert_eq!(play.heard.iter().filter(|e| **e == Event::Voice(Voice::Roar)).count(), 2);
+        assert_eq!(play.heard.iter().filter(|e| **e == Event::Racket).count(), 1);
+    }
+
+    #[test]
+    fn the_children_grow_sharper_as_the_night_goes_on() {
+        let wits: Vec<_> = (0..12).map(Wits::after).collect();
+        for pair in wits.windows(2) {
+            assert!(pair[1].stare <= pair[0].stare && pair[1].pails >= pair[0].pails);
+        }
+        assert!(wits[11].stare < wits[0].stare * 0.5);
+        // The look a tap earns ends sooner, and then the moment has gone.
+        for (scared, act) in [(0, Act::Look), (11, Act::Busy)] {
+            let mut play = Play::at_window();
+            play.home.wits = Wits::after(scared);
+            let gaze = play.gaze(0);
+            play.step(Paws { tap: true, ..gaze }, false);
+            play.run(1.2, gaze, false);
+            assert_eq!(play.home.children[0].act, act, "{scared} scared");
+        }
+    }
+
+    #[test]
+    fn late_in_the_night_a_meow_and_a_hiss_need_the_child_to_be_looking() {
+        for (scared, looking, act) in [
+            (0, false, Act::Payoff),
+            (11, false, Act::Startle),
+            (11, true, Act::Payoff),
+        ] {
+            let mut play = Play::at_window();
+            play.home.wits = Wits::after(scared);
+            let gaze = play.gaze(0);
+            play.step(Paws { meow: true, ..gaze }, false);
+            play.run(BREATH + 0.05, gaze, false);
+            if !looking {
+                play.home.children[0].start(Act::Busy);
+            }
+            play.step(hiss(gaze), false);
+            assert_eq!(play.home.children[0].act, act, "{scared} scared, looking: {looking}");
+        }
+    }
+
+    #[test]
     fn a_roar_in_the_open_lights_the_window_within_earshot() {
         let mut play = Play::new(300.0);
         assert!(play.home.hear(play.cat.at[0], play.cat.at[2]));
@@ -873,6 +966,21 @@ mod tests {
         assert!(play.heard.contains(&Event::Renewed) && !play.home.paid());
         assert_ne!(play.home.wanted(), name);
         assert_ne!(play.home.children[0].seat, seat);
+    }
+
+    #[test]
+    fn the_child_on_the_list_may_sit_anywhere() {
+        let window = Window { at: [0.0; 3], out: [0.0, 1.0], yaw: PI };
+        let (mut first, mut second) = ([0; 3], [0; 3]);
+        for seed in 0..600 {
+            let mut home = Household::at(0, window, seed * 7919, &[]);
+            first[home.children[0].seat] += 1;
+            home.fill();
+            second[home.children[0].seat] += 1;
+        }
+        for count in first.into_iter().chain(second) {
+            assert!((140..260).contains(&count), "{first:?} then {second:?}");
+        }
     }
 
     #[test]

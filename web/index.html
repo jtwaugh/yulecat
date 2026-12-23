@@ -199,13 +199,11 @@
     const ul = element("names");
     const crossed = [];
     const shown = new Map([...ul.children].map((li) => [li.dataset.name, li]));
-    let here = false; // whether the names now being read are of this village
     ul.replaceChildren(...list.split("\n").filter(Boolean).map((line) => {
       if (line.startsWith("=")) {
         const [village, way] = line.slice(1).split("\t");
         const li = document.createElement("li");
-        here = way === "here";
-        li.className = here ? "village here" : "village";
+        li.className = "village";
         li.append(village, Object.assign(document.createElement("span"), { textContent: way }));
         return li;
       }
@@ -213,7 +211,6 @@
       const name = done ? line.slice(1) : line;
       const li = shown.get(name) ?? document.createElement("li");
       li.textContent = li.dataset.name = name;
-      li.classList.toggle("here", here);
       // Only a name seen waiting and now done was scared just now.
       if (done && li.dataset.done === "no") crossed.push(name);
       li.dataset.done = done ? "yes" : "no";
@@ -304,10 +301,14 @@
     morning,
     again,
     sound: (name) => { if (effects.sound) window.playSound(name); },
-    atWindow: (is) => {
+    // Every frame. Scaring is from the fright until the cat goes.
+    atWindow: (is, scaring) => {
+      const body = document.body.classList;
+      // What was said out in the snow is not worth covering the room for.
+      if (is && !body.contains("atWindow")) element("note").classList.remove("shown");
+      body.toggle("atWindow", is);
+      body.toggle("scaring", scaring);
       ui.atWindow(is);
-      element("list").classList.toggle("atWindow", is);
-      document.body.classList.toggle("atWindow", is);
     },
     moment: () => Math.floor(Math.random() * 1e6),
     hud: (text) => { if (effects.hud) element("hud").textContent = text; },

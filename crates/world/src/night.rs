@@ -6,7 +6,7 @@
 
 use crate::buildings::Kind;
 use crate::cat::{CREEP, Cat, State};
-use crate::scare::{Event, Household, Paws, Room, View};
+use crate::scare::{Event, Household, Paws, Room, View, Wits};
 use crate::terrain::Terrain;
 
 /// Real seconds from midnight to sunrise.
@@ -47,14 +47,17 @@ pub const HOUSES: [Lit; 12] = [
 pub const GRACE: u32 = 100;
 const CRIED: u32 = 12;
 const PAIL: u32 = 4;
+/// A roar at the glass always works, so it is what the clumsy pay for.
+const ROAR: u32 = 6;
 /// Points for each game minute left before sunrise. At this rate a kicked pail is
 /// paid for by about twenty seconds saved.
 const SPARE: u32 = 5;
 const BELL: u32 = 6;
 
 /// Milk pails by each window: metres out from the wall, and along it. A cat that
-/// creeps straight up to the glass passes between them.
-const PAILS: [[f32; 2]; 2] = [[2.2, 5.0], [13.0, -5.0]];
+/// creeps straight up to the glass passes between them. They are put out in this
+/// order as the night goes on.
+const PAILS: [[f32; 2]; 4] = [[2.2, 5.0], [13.0, -5.0], [8.0, -4.5], [20.0, 4.5]];
 
 /// How near the tail has to pass to set a pail wobbling, and the church to set its
 /// bell humming, in metres.
@@ -70,6 +73,11 @@ pub const SETTLE: f32 = 6.0;
 #[derive(Clone, Copy, Debug)]
 pub struct Pail {
     pub at: [f32; 3],
+    /// The house it belongs to, and its place in the order they are put out.
+    home: usize,
+    order: usize,
+    /// It has been put out. Until then it is neither seen nor knocked.
+    pub out: bool,
     /// Seconds since it was knocked; [`SETTLE`] or more when still.
     pub since: f32,
 }
@@ -133,8 +141,16 @@ impl Night {
         }
         let pails = homes
             .iter()
-            .flat_map(|home| PAILS.map(|[out, along]| home.window.beside(out, along)))
-            .map(|[x, z]| Pail { at: [x, land.height(x, z), z], since: SETTLE })
+            .enumerate()
+            .flat_map(|(home, it)| {
+                let mut order = 0..;
+                PAILS.map(|[out, along]| {
+                    let [x, z] = it.window.beside(out, along);
+                    let order = order.next().unwrap_or(0);
+                    let out = order < Wits::after(0).pails;
+                    Pail { at: [x, land.height(x, z), z], home, order, out, since: SETTLE }
+                })
+            })
             .collect();
         let church =
             land.buildings.all.iter().filter(|b| b.kind == Kind::Church).map(|b| [b.x, b.z]).find(
@@ -206,12 +222,16 @@ impl Night {
             home.step(dt, paws, keen && i == here && !over, cat);
             events.extend(home.events.drain(..).map(|e| (i, e)));
         }
+        self.sharpen();
         self.disturb(dt, cat);
         if over {
             return events;
         }
         if events.iter().any(|(_, e)| *e == Event::Cry) {
             self.lose(CRIED);
+        }
+        if events.iter().any(|(_, e)| *e == Event::Racket) {
+            self.lose(ROAR);
         }
         if self.begun && self.timed {
             self.clock = (self.clock + dt).min(self.length);
@@ -220,12 +240,26 @@ impl Night {
         let out = self.homes.iter().all(|h| h.view == View::Outside);
         let of = self.homes.len() as u32;
         let all = self.scared() == of && out;
-        if all || self.clock >= self.length {
+        // A fright that beat the sun counts, though the sock goes up after it.
+        let finishing = self.homes.iter().any(Household::finishing);
+        if all || self.clock >= self.length && !finishing {
             let to_spare = if all && self.timed { (SUNRISE - self.minutes()) as u32 } else { 0 };
             self.over = Some(Tally::new(self.scared(), of, to_spare, self.grace));
             self.noises.push(Noise::Morning);
         }
         events
+    }
+
+    /// With each child scared the others grow warier, and more pails go out by the
+    /// houses still to come.
+    fn sharpen(&mut self) {
+        let wits = Wits::after(self.scared());
+        for home in &mut self.homes {
+            home.wits = wits;
+        }
+        for pail in &mut self.pails {
+            pail.out |= pail.order < wits.pails && !self.homes[pail.home].paid();
+        }
     }
 
     fn lose(&mut self, grace: u32) {
@@ -249,7 +283,7 @@ impl Night {
         let [fx, fz] = cat.forward();
         let [x, _, z] = cat.at;
         let mut knocked = 0;
-        for pail in &mut self.pails {
+        for pail in self.pails.iter_mut().filter(|p| p.out) {
             pail.since += dt;
             let (dx, dz) = (pail.at[0] - x, pail.at[2] - z);
             let back = (-(dx * fx + dz * fz)).clamp(TAIL[0], TAIL[1]);
@@ -351,6 +385,58 @@ mod tests {
         let tally = play.night.over.expect("sunrise");
         assert_eq!((tally.scared, tally.of, tally.to_spare, tally.score), (0, 12, 0, 0));
         assert!(play.night.noises.contains(&Noise::Morning));
+    }
+
+    #[test]
+    fn a_scare_just_before_sunrise_still_counts() {
+        for leave in [false, true] {
+            let mut play = Play::new(LENGTH);
+            play.visit(0, 9.0);
+            play.run(2.0, Paws::default(), true);
+            assert!(play.night.homes[0].inside());
+            play.night.begun = true;
+            play.night.clock = LENGTH - 1.0;
+            let gaze = [crate::scare::SEATS[play.night.homes[0].children[0].seat][0], 1.0];
+            play.run(0.1, Paws { gaze, roar: true, ..Paws::default() }, false);
+            // Even if the cat slinks away before the sock is up.
+            play.run(3.0, Paws { gaze, leave, ..Paws::default() }, false);
+            assert!(play.night.over.is_none(), "leave: {leave}");
+            play.run(8.0, Paws { gaze, ..Paws::default() }, false);
+            let tally = play.night.over.expect("sunrise");
+            assert_eq!((tally.scared, tally.to_spare), (1, 0), "leave: {leave}");
+        }
+    }
+
+    #[test]
+    fn sunrise_does_not_wait_for_a_cat_that_is_only_looking() {
+        let mut play = Play::new(LENGTH);
+        play.visit(0, 9.0);
+        play.run(2.0, Paws::default(), true);
+        play.night.begun = true;
+        play.night.clock = LENGTH - 0.5;
+        play.run(1.0, Paws::default(), false);
+        assert_eq!(play.night.over.expect("sunrise").scared, 0);
+    }
+
+    #[test]
+    fn roaring_through_the_night_costs_most_of_the_grace() {
+        let mut play = Play::new(LENGTH);
+        play.scare_everyone();
+        assert_eq!(play.night.grace, GRACE - 12 * ROAR);
+    }
+
+    #[test]
+    fn more_pails_go_out_as_the_night_goes_on_and_none_in_a_wall() {
+        let mut play = Play::new(LENGTH);
+        let out = |night: &Night| night.pails.iter().filter(|p| p.out).count();
+        assert_eq!(out(&play.night), 12);
+        play.scare_everyone();
+        // One each at the first two, two at the next three, three at four, and four.
+        assert_eq!(out(&play.night), 2 + 3 * 2 + 4 * 3 + 3 * 4);
+        for pail in &play.night.pails {
+            let clear = play.land.buildings.clearance(pail.at[0], pail.at[2]);
+            assert!(clear > 0.6, "pail {} of house {}: {clear}", pail.order, pail.home);
+        }
     }
 
     #[test]

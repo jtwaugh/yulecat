@@ -112,8 +112,6 @@ body:has(#menu:not([hidden]), #cover:not(.gone), #morning:not([hidden]), #settin
 #list li.village { display: flex; justify-content: space-between; gap: var(--st-1, 8px); white-space: nowrap; margin: 7px 0 0; background: none; font-size: 17px; font-style: italic; color: var(--ink-muted); }
 #list li.village.next { font-style: normal; font-weight: 700; color: var(--ink); }
 #list li.done { color: var(--ink-muted); background-size: 100% 2px; transition: background-size .5s steps(4); }
-/* At a window the list shrinks to this village, so as not to cover the room. */
-#list.atWindow li:not(.here) { display: none; }
 
 /* How near the next house is, as they would see it from inside. */
 #window { width: 150px; }
@@ -141,14 +139,22 @@ body:has(#menu:not([hidden]), #cover:not(.gone), #morning:not([hidden]), #settin
 #banner.shown { display: block; }
 #banner.shown + #note { display: none; }
 
-/* Button prompts, on the snow at the foot of the picture, or the window sill. */
+/* Button prompts, on the snow at the foot of the picture. */
 #keys { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 16px; padding: 10px 20px 12px; background: var(--snow); color: var(--yarn-black); font-size: 17px; line-height: 1.2; }
-.atWindow #keys { background: var(--driftwood-light); border-top: 9px solid var(--driftwood); }
 #keys > span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 #keys em { font-style: normal; margin-left: 3px; }
 #keys .main { font-weight: 700; }
 kbd { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px 1px; font: 700 17px/1 var(--font-printed); color: var(--yarn-black); background: var(--snow); border: 2px solid var(--yarn-black); border-radius: var(--worn); white-space: nowrap; }
 kbd.main { background: var(--yarn-black); color: var(--snow); }
+
+/* At a window the room is the thing to see: one line and the buttons, in a corner. */
+.atWindow :is(#head .left, #window, #open, #knit, #grace) { display: none; }
+.atWindow #objective { position: fixed; left: 20px; bottom: 66px; padding: 4px 12px 6px; }
+.atWindow #keys { width: max-content; max-width: calc(100% - 40px); margin: 0 0 20px 20px; padding: 6px 12px 7px; justify-content: flex-start; }
+.atWindow #foot .corners { padding: 0 20px 56px; }
+/* And while the right child has the fright, nothing but the name being crossed off. */
+.scaring :is(#objective, #keys, #lost, #note) { display: none; }
+.scaring #foot .corners { padding-bottom: 20px; }
 
 #hud { position: fixed; top: 0; left: 50%; transform: translateX(-50%); font-size: 17px; font-variant-numeric: tabular-nums; background: var(--ground); pointer-events: none; }
 
@@ -186,7 +192,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 28px; background: var
   #list h2 { font-size: 23px; }
   #list li.village { margin-top: 2px; font-size: 15px; }
   /* Every village, but the names only for the one ahead. */
-  #list:not(.atWindow):has(.next) :is(li:not(.village, .next ~ *), .next ~ .village ~ li:not(.village)) { display: none; }
+  #list:has(.next) :is(li:not(.village, .next ~ *), .next ~ .village ~ li:not(.village)) { display: none; }
 }
 @media (max-width: 860px) { .spread { grid-template-columns: minmax(0, 560px); align-content: start; } }
 @media (max-height: 760px) { .spread .page { width: min(480px, 100%); font-size: 20px; } #menu .side, #morning .side { gap: var(--st-3); } #knit svg { height: 84px; width: auto; } }

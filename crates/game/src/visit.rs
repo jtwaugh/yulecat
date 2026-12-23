@@ -100,6 +100,11 @@ impl Visit {
         self.home().inside()
     }
 
+    /// The right child is having the fright, and the cat is there to see it.
+    pub fn scaring(&self) -> bool {
+        self.inside() && self.home().finishing()
+    }
+
     /// Moves everything about the house on. Call before the cat's own step.
     pub fn step(&mut self, dt: f32, hands: Hands, drive: Drive, aspect: f32, cat: &mut Cat, terrain: &Terrain) {
         self.clock += dt;
@@ -236,7 +241,10 @@ impl Visit {
         for (_, event) in events {
             if event == Event::Cry {
                 why = "A child cried";
-                page::note("Wrong child: that one has something new. Look for patched grey.");
+                page::note("Wrong child: that one has something new.");
+            }
+            if event == Event::Racket && why.is_empty() {
+                why = "You roared at the glass";
             }
             page::sound(match event {
                 Event::Peek => "peek",
@@ -251,7 +259,7 @@ impl Visit {
                 Event::Done => "done",
                 Event::Cry => "cry",
                 Event::Hide => "hide",
-                Event::Renewed => continue,
+                Event::Racket | Event::Renewed => continue,
             });
         }
         for noise in std::mem::take(&mut self.night.noises) {
@@ -395,7 +403,7 @@ impl Visit {
             let away = Vec2::new(at.x - cat.at[0], at.z - cat.at[2]).length();
             all.push(stage::mark(at, away, home.flare, now));
         }
-        for pail in &self.night.pails {
+        for pail in self.night.pails.iter().filter(|p| p.out) {
             all.extend(stage::pail(pail.at, pail.since));
         }
         all

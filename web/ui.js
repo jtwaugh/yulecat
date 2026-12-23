@@ -6,18 +6,17 @@ const ui = (() => {
   const prompts = {
     keys: {
       out: [["W A S D", "Prowl"], ["Shift", "Run"], ["C", "Creep"], ["Space", "Jump · hold to pounce"], ["R", "Roar"], ["Drag", "Look"], ["Esc", "Menu"]],
-      window: [["Mouse", "Look"], ["*Space", "Hiss"], ["E", "Tap glass"], ["M", "Meow"], ["R", "Roar"], ["S", "Leave"], ["Esc", "Menu"]],
+      window: [["*Space", "Hiss"], ["E", "Tap"], ["M", "Meow"], ["R", "Roar"], ["S", "Leave"]],
     },
     pad: {
       out: [["L stick", "Prowl"], ["RT", "Run"], ["B", "Creep"], ["A", "Jump · hold to pounce"], ["Y", "Roar"], ["R stick", "Look"], ["≡", "Menu"]],
-      window: [["L stick", "Look"], ["*A", "Hiss"], ["X", "Tap glass"], ["RB", "Meow"], ["Y", "Roar"], ["L stick ↓", "Leave"], ["≡", "Menu"]],
+      window: [["*A", "Hiss"], ["X", "Tap"], ["RB", "Meow"], ["Y", "Roar"], ["L stick ↓", "Leave"]],
     },
   };
   let device = "keys";
   let where = "out";
   let next = null; // the nearest village with names left
   let timed = true;
-  let finished = false; // scared one at this window
   let hour = -1;
 
   const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
@@ -65,10 +64,8 @@ const ui = (() => {
   function aim() {
     const creep = device === "pad" ? "B" : "C";
     let goal = "";
-    if (where === "window" && finished) {
-      goal = `Done here. ${device === "pad" ? "Pull down to" : "Press S to"} slink away.`;
-    } else if (where === "window") {
-      goal = "Find the child in patched grey. When they look at you, hiss.";
+    if (where === "window") {
+      goal = "Patched grey. Hiss when they look at you.";
     } else if (next?.way === "here") {
       goal = `Hold ${creep} and creep up to a lit window.`;
     } else if (next) {
@@ -80,8 +77,6 @@ const ui = (() => {
   }
 
   function banner(name, left) {
-    finished = where === "window";
-    aim();
     const at = get("banner");
     at.replaceChildren(`${name} is terrified`, Object.assign(document.createElement("span"),
       { textContent: left ? `${spell(left)} still to scare` : "The list is done" }));
@@ -104,7 +99,6 @@ const ui = (() => {
       const to = is ? "window" : "out";
       if (to === where && get("keys").childElementCount) return;
       where = to;
-      finished = false;
       draw();
     },
     // The gamepad, as the game reads it each frame.
@@ -141,7 +135,8 @@ const ui = (() => {
       if (!why || left >= before) return;
       const lost = get("lost");
       lost.textContent = `${why}. ${before - left} grace gone.`;
-      // Starts its time again if the last one is still up.
+      // Starts its time again if the last one is still up. The price of a roar is
+      // hidden during the fright it gives, and so starts when that is over.
       lost.classList.remove("hit");
       void lost.offsetWidth;
       lost.classList.add("hit");
@@ -172,6 +167,7 @@ const ui = (() => {
     // Fills in the drawings once the page is there.
     start() {
       YuleCat.fill();
+      get("lost").addEventListener("animationend", (e) => e.target.classList.remove("hit"));
       this.loading(0);
     },
   };

@@ -29,9 +29,10 @@ mod bridge {
         /// The list of who to visit, a line each: `=village<tab>way`, then its names,
         /// with a dash before those done.
         pub fn names(list: &str);
-        /// Whether the cat is looking in at a window, where the keys mean other things.
+        /// Whether the cat is looking in at a window, where the keys mean other things, and
+        /// whether the right child is having the fright, when nothing may cover it.
         #[wasm_bindgen(js_name = atWindow)]
-        pub fn at_window(is: bool);
+        pub fn at_window(is: bool, scaring: bool);
         /// Different every time the page loads.
         pub fn moment() -> f32;
         /// The first picture is on screen.
@@ -79,7 +80,7 @@ mod bridge {
     pub fn sound(_: &str) {}
     pub fn mood(_: f32, _: f32, _: f32, _: bool, _: bool, _: bool) {}
     pub fn names(_: &str) {}
-    pub fn at_window(_: bool) {}
+    pub fn at_window(_: bool, _: bool) {}
     pub fn moment() -> f32 {
         std::process::id() as f32
     }

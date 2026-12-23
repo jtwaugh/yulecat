@@ -293,7 +293,7 @@ fn play(
     prints.expire(*now);
     let shake = page::on("shake");
     *shot = visit.film(camera.follow(dt, cat, drive.creep, shake, terrain), aspect, shake);
-    page::at_window(visit.inside());
+    page::at_window(visit.inside(), visit.scaring());
     page::hour(visit.night.minutes());
     let rush = ((cat.speed.abs() - WALK) / (SPRINT - WALK)).clamp(0.0, 1.0).sqrt();
     page::mood(
