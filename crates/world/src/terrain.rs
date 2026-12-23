@@ -3,7 +3,7 @@
 //! `terrain_height` in `common.wgsl` must stay in step with [`Terrain::height`]:
 //! the cat stands on this one and the player sees that one.
 
-use crate::buildings::Buildings;
+use crate::buildings::{Buildings, dig};
 use crate::smoothstep;
 
 const HEADER: usize = 24;
@@ -123,10 +123,11 @@ impl Terrain {
         sum.max(0.0)
     }
 
-    /// The snow surface: the land plus wind-blown drifts, and flat sea.
+    /// The snow surface: the land plus wind-blown drifts, dug out round the lit
+    /// houses, and flat sea.
     pub fn height(&self, x: f32, z: f32) -> f32 {
         let base = self.base_height(x, z);
-        base + drift(x, z) * smoothstep(0.5, 4.0, base)
+        dig(&self.buildings.dug, x, z, base + drift(x, z) * smoothstep(0.5, 4.0, base))
     }
 
     pub fn is_sea(&self, x: f32, z: f32) -> bool {

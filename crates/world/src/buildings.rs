@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use crate::night::HOUSES;
 use crate::terrain::Terrain;
 
 /// Distances are exact out to this many metres from a wall, and unknown past it.
@@ -66,13 +67,22 @@ pub struct Building {
 
 impl Building {
     pub fn new(kind: Kind, x: f32, z: f32, yaw: f32, terrain: &Terrain) -> Self {
+        Self::on(kind, x, z, yaw, |x, z| terrain.height(x, z))
+    }
+
+    fn on(kind: Kind, x: f32, z: f32, yaw: f32, snow: impl Fn(f32, f32) -> f32) -> Self {
         let mut it = Self { kind, x, z, yaw, foot: f32::MAX, floor: f32::MIN };
         let [w, l, ..] = kind.size();
-        for (i, j) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0), (0.0, 0.0)] {
-            let [x, z] = it.corner(i * w * 0.5, j * l * 0.5);
-            let h = terrain.height(x, z);
-            it.foot = it.foot.min(h);
-            it.floor = it.floor.max(h);
+        // Close enough together that no drift crests unseen between two of them.
+        let (across, along) = ((w / 1.5).ceil() as i32, (l / 1.5).ceil() as i32);
+        for i in 0..=across {
+            for j in 0..=along {
+                let [x, z] =
+                    it.corner((i as f32 / across as f32 - 0.5) * w, (j as f32 / along as f32 - 0.5) * l);
+                let h = snow(x, z);
+                it.foot = it.foot.min(h);
+                it.floor = it.floor.max(h);
+            }
         }
         it
     }
@@ -106,6 +116,28 @@ impl Building {
     }
 }
 
+/// Snow shovelled away round a lit house, whose room and window sit too low for
+/// the bank a slope would leave against them.
+#[derive(Clone, Copy, Debug)]
+pub struct Dug {
+    pub x: f32,
+    pub z: f32,
+    /// No snow stands above this within [`DUG`]`[0]` metres.
+    pub y: f32,
+}
+
+/// Metres from the middle of the house: dug right out to the first, untouched from
+/// the second. The first takes in the corners and the ground before the window.
+pub const DUG: [f32; 2] = [10.0, 20.0];
+
+/// Snow `h` metres up, once the digging is done. `terrain.wgsl` does the same.
+pub fn dig(dug: &[Dug], x: f32, z: f32, h: f32) -> f32 {
+    dug.iter().fold(h, |h, d| {
+        let left = crate::smoothstep(DUG[0], DUG[1], (x - d.x).hypot(z - d.z));
+        h - (h - d.y).max(0.0) * (1.0 - left)
+    })
+}
+
 #[derive(Clone, Debug)]
 pub struct Village {
     pub name: String,
@@ -130,6 +162,8 @@ impl std::error::Error for BadLine {}
 pub struct Buildings {
     pub all: Vec<Building>,
     pub villages: Vec<Village>,
+    /// One for each lit house.
+    pub dug: Vec<Dug>,
     grid: HashMap<[i32; 2], Vec<u32>>,
 }
 
@@ -161,7 +195,18 @@ impl Buildings {
                 Err(village) => villages.push(village),
             }
         }
-        Ok(Self::new(all, villages))
+        let lit = |b: &Building| HOUSES.iter().any(|h| (b.x - h.at[0]).hypot(b.z - h.at[1]) < 0.5);
+        let dug: Vec<Dug> =
+            all.iter().filter(|b| lit(b)).map(|b| Dug { x: b.x, z: b.z, y: b.foot }).collect();
+        // Neighbours may stand on the edge of the digging.
+        for b in &mut all {
+            let [w, l, ..] = b.kind.size();
+            let reach = DUG[1] + w.hypot(l) * 0.5;
+            if dug.iter().any(|d| (b.x - d.x).hypot(b.z - d.z) < reach) {
+                *b = Building::on(b.kind, b.x, b.z, b.yaw, |x, z| dig(&dug, x, z, terrain.height(x, z)));
+            }
+        }
+        Ok(Self { dug, ..Self::new(all, villages) })
     }
 
     pub fn new(all: Vec<Building>, villages: Vec<Village>) -> Self {
@@ -177,7 +222,7 @@ impl Buildings {
                 }
             }
         }
-        Self { all, villages, grid }
+        Self { all, villages, dug: Vec::new(), grid }
     }
 
     fn around(&self, x: f32, z: f32) -> impl Iterator<Item = &Building> {
@@ -299,6 +344,48 @@ mod tests {
             assert!(b.floor - b.foot < 5.0, "steep: {b:?}");
         }
         assert!(land.buildings.all.len() > 1000);
+    }
+
+    /// The most that snow stands above `level` anywhere under a building.
+    fn bank(land: &Terrain, b: &Building, level: f32) -> f32 {
+        let [w, l, ..] = b.kind.size();
+        let mut most = f32::MIN;
+        for i in -20..=20 {
+            for j in -20..=20 {
+                let [x, z] = b.corner(i as f32 / 40.0 * w, j as f32 / 40.0 * l);
+                most = most.max(land.height(x, z) - level);
+            }
+        }
+        most
+    }
+
+    #[test]
+    fn no_snow_bank_rises_through_a_floor() {
+        let land = real();
+        for b in &land.buildings.all {
+            let over = bank(&land, b, b.floor);
+            assert!(over < 0.05, "{over} m over the floor of {b:?}");
+        }
+    }
+
+    #[test]
+    fn lit_houses_are_dug_out() {
+        let land = real();
+        assert_eq!(land.buildings.dug.len(), HOUSES.len());
+        let night = crate::night::Night::new(&land, 1, 720.0);
+        for home in &night.homes {
+            let b = &land.buildings.all[home.house];
+            let room = home.window.at[1] + crate::scare::PLINTH;
+            let over = bank(&land, b, room);
+            assert!(over < -0.7, "{over} m over the floor of {b:?}");
+            // Nor does any hide the window from in front.
+            for out in 0..=5 {
+                for along in -2..=2 {
+                    let [x, z] = home.window.beside(out as f32, along as f32);
+                    assert!(land.height(x, z) < room, "{out} m before {b:?}");
+                }
+            }
+        }
     }
 
     #[test]

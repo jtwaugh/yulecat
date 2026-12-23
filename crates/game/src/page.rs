@@ -15,6 +15,8 @@ mod bridge {
         pub fn quality() -> u32;
         /// Whether the settings are open. Asked every frame.
         pub fn paused() -> bool;
+        /// Whether the player chose free play, with no sunrise.
+        pub fn free() -> bool;
         /// The first gamepad: left stick, right stick, then buttons. Empty without one.
         #[wasm_bindgen(js_name = pad)]
         pub fn sticks() -> Vec<f32>;
@@ -38,6 +40,8 @@ mod bridge {
         pub fn report(json: &str);
         /// What just got disturbed, in words.
         pub fn note(text: &str);
+        /// The grace left, and what has just cost some of it, if anything has.
+        pub fn grace(left: u32, why: &str);
         /// The hour of the night, in minutes after midnight, for whoever asks for a clock.
         pub fn hour(minutes: f32);
         /// The night is over, and this is how it went.
@@ -65,6 +69,10 @@ mod bridge {
     pub fn paused() -> bool {
         false
     }
+    pub fn free() -> bool {
+        false
+    }
+    pub fn grace(_: u32, _: &str) {}
     pub fn sticks() -> Vec<f32> {
         Vec::new()
     }

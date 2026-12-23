@@ -39,6 +39,9 @@ const BREATH: f32 = 0.7;
 /// How frightened a meow leaves the child it is meant for: enough that a tap on
 /// the glass then finishes it, and never enough by itself.
 const DREAD: f32 = 0.6;
+/// The nerve at which a child is scared: short of the whole, so that two halves
+/// still make it after some has worn off between them.
+const ENOUGH: f32 = 0.9;
 
 /// The payoff, in seconds from the scare: frozen stiff, up in the air, head first
 /// into the basket, legs kicking, knitting, over to the window, and the sock up.
@@ -513,7 +516,7 @@ impl Household {
             Voice::Tap => 0.0,
             Voice::Meow => unreachable!("handled above"),
         };
-        if child.nerve >= 0.99 {
+        if child.nerve >= ENOUGH {
             self.scare(target);
         } else if voice == Voice::Tap {
             if !looking {
@@ -745,6 +748,20 @@ mod tests {
         assert_eq!(play.home.children[0].act, Act::Look);
         play.step(hiss(gaze), false);
         assert_eq!(play.home.children[0].act, Act::Payoff);
+    }
+
+    #[test]
+    fn two_hisses_are_enough_however_soon_the_second_comes() {
+        // From the earliest the second is heard, to the end of the look that the
+        // first one earns.
+        for tenths in 7..=25 {
+            let mut play = Play::at_window();
+            let gaze = play.gaze(0);
+            play.step(hiss(gaze), false);
+            play.run(tenths as f32 * 0.1 + 0.02, gaze, false);
+            play.step(hiss(gaze), false);
+            assert_eq!(play.home.children[0].act, Act::Payoff, "{tenths} tenths apart");
+        }
     }
 
     #[test]

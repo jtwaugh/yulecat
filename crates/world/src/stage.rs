@@ -176,6 +176,17 @@ pub fn beacon(window: Vec3, away: f32, show: f32) -> Prop {
     stage.props[0]
 }
 
+/// The gold mark over a window that a roar has reached, bobbing, and shrinking
+/// away as `show` falls from 1 to 0.
+pub fn mark(window: Vec3, away: f32, show: f32, now: f64) -> Prop {
+    let mut stage = Stage { outdoors: true, ..Stage::default() };
+    let size = (away * 0.008).max(0.8) * (show * 3.0).min(1.0);
+    let bob = (now * 5.0).sin() as f32 * 0.2;
+    let at = window + Vec3::Y * (7.0 + size + bob);
+    stage.ball(Affine3A::IDENTITY, at, vec3(size * 0.6, size, size * 0.6), [3.0, 1.9, 0.2]).paint = Paint::Glow;
+    stage.props[0]
+}
+
 /// A milk pail on the snow at `at`, rocking for a while after a knock `since`
 /// seconds ago. It stands in the world, not in a house's own coordinates.
 pub fn pail(at: [f32; 3], since: f32) -> Vec<Prop> {
@@ -313,7 +324,9 @@ fn house(stage: &mut Stage, room: Room, near: bool) {
     let (low, high) = (SILL, SILL + h);
     for (from, to) in [
         (vec3(-w - 0.2, high, -0.09), vec3(w + 0.2, high + 0.2, 0.2)),
-        (vec3(-w - 0.28, low - 0.14, -0.2), vec3(w + 0.28, low, 0.24)),
+        // The sill stands proud of the wall inside and out, so that neither its
+        // face nor its top lies in the same plane as the wall's.
+        (vec3(-w - 0.28, low - 0.14, -0.2), vec3(w + 0.28, low + 0.015, 0.3)),
         (vec3(-w - 0.16, low, -0.07), vec3(-w, high, 0.2)),
         (vec3(w, low, -0.07), vec3(w + 0.16, high, 0.2)),
         // Glazing bars, thin so as not to spoil the view.
@@ -469,8 +482,10 @@ fn room(stage: &mut Stage, home: &Household, now: f32, near: bool) {
     }
 }
 
-/// What tells one set from another: on the window wall beyond the children, and
-/// along the sides.
+/// What tells one set from another. It all stands against the window wall, where
+/// the children leave it in view: between the left one and the window, under the
+/// sill, and over the heads on the right. A scared child stands at x = ±0.98 to
+/// hang up a sock, so whatever is low and near there keeps close to the wall.
 fn furniture(stage: &mut Stage, room: Room, now: f32) {
     let on = Affine3A::IDENTITY;
     let [w, _, high] = ROOM;
@@ -479,71 +494,76 @@ fn furniture(stage: &mut Stage, room: Room, now: f32) {
     match room {
         Room::Parlour => {
             // Likenesses of the relations, and a clock with a swinging weight.
-            for (x, y) in [(1.65, 1.95), (2.15, 1.7)] {
+            for (x, y) in [(1.38, 2.2), (1.95, 2.28)] {
                 stage.block(on, vec3(x - 0.19, y - 0.24, 0.23), vec3(x + 0.19, y + 0.24, 0.27), brass, Paint::Plain);
                 stage.block(on, vec3(x - 0.14, y - 0.19, 0.25), vec3(x + 0.14, y + 0.19, 0.29), OAK, Paint::Plain);
                 stage.ball(on, vec3(x, y, 0.29), vec3(0.08, 0.11, 0.02), SKIN);
             }
-            stage.block(on, vec3(2.6, 1.55, 0.24), vec3(2.98, 2.35, 0.42), OAK, Paint::Planks);
-            stage.ball(on, vec3(2.79, 2.15, 0.43), vec3(0.13, 0.13, 0.02), WHITE);
+            let x = -1.43;
+            stage.block(on, vec3(x - 0.19, 1.12, 0.24), vec3(x + 0.19, 1.92, 0.42), OAK, Paint::Planks);
+            stage.ball(on, vec3(x, 1.72, 0.43), vec3(0.13, 0.13, 0.02), WHITE);
             let swing = 0.12 * (now * PI).sin();
-            stage.rod(Shape::Tube, on, vec3(2.79, 1.55, 0.36), vec3(2.79 + swing, 1.05, 0.36), 0.012, brass);
-            stage.ball(on, vec3(2.79 + swing, 1.03, 0.36), Vec3::splat(0.07), brass);
+            stage.rod(Shape::Tube, on, vec3(x, 1.12, 0.36), vec3(x + swing, 0.62, 0.36), 0.012, brass);
+            stage.ball(on, vec3(x + swing, 0.6, 0.36), Vec3::splat(0.07), brass);
         }
         Room::Badstofa => {
             // Rafters, a box bed with a woven cover, and a spinning wheel.
             for z in [0.9, 2.1, 3.3] {
                 stage.block(on, vec3(-w, high - 0.17, z - 0.07), vec3(w, high - 0.03, z + 0.07), OAK, Paint::Planks);
             }
-            stage.block(on, vec3(-w, 0.0, 2.2), vec3(-w + 0.75, 0.55, 4.0), OAK, Paint::Planks);
-            let cover = stage.ball(on, vec3(-w + 0.38, 0.56, 3.1), vec3(0.4, 0.14, 0.86), RED);
+            stage.block(on, vec3(-0.6, 0.0, 0.24), vec3(0.6, 0.36, 0.52), OAK, Paint::Planks);
+            for x in [-0.6, 0.6] {
+                stage.block(on, vec3(x - 0.05, 0.0, 0.24), vec3(x + 0.05, 0.68, 0.54), OAK, Paint::Planks);
+            }
+            let cover = stage.ball(on, vec3(0.08, 0.39, 0.37), vec3(0.52, 0.13, 0.16), RED);
             cover.paint = Paint::Stripes;
             cover.extra = [CREAM[0], CREAM[1], CREAM[2], 7.0];
-            stage.ball(on, vec3(-w + 0.38, 0.66, 3.75), vec3(0.28, 0.12, 0.2), CREAM);
-            let hub = vec3(2.55, 0.72, 0.75);
+            stage.ball(on, vec3(-0.39, 0.5, 0.37), vec3(0.18, 0.11, 0.13), CREAM);
+            let hub = vec3(-1.5, 0.72, 0.31);
             for i in 0..8 {
                 let (s, c) = (i as f32 * TAU / 8.0).sin_cos();
                 let (s1, c1) = ((i + 1) as f32 * TAU / 8.0).sin_cos();
-                let rim = hub + vec3(c, s, 0.0) * 0.42;
+                let rim = hub + vec3(c, s, 0.0) * 0.37;
                 stage.rod(Shape::Tube, on, hub, rim, 0.014, OAK);
-                stage.rod(Shape::Tube, on, rim, hub + vec3(c1, s1, 0.0) * 0.42, 0.028, OAK);
+                stage.rod(Shape::Tube, on, rim, hub + vec3(c1, s1, 0.0) * 0.37, 0.028, OAK);
             }
-            for x in [2.3, 2.8] {
-                stage.rod(Shape::Tube, on, vec3(x, 0.0, 0.85), hub + Vec3::Z * 0.08, 0.03, OAK);
+            for x in [-1.74, -1.26] {
+                stage.rod(Shape::Tube, on, vec3(x, 0.0, 0.34), hub + Vec3::Z * 0.08, 0.03, OAK);
             }
         }
         Room::Hut => {
             // A net on the wall, fish strung up to dry, a barrel and an oar.
             let twine = [0.22, 0.17, 0.09];
             for i in 0..6 {
-                let t = 0.24 * i as f32;
-                stage.rod(Shape::Tube, on, vec3(1.45, 0.95 + t, 0.27), vec3(2.95, 1.25 + t, 0.27), 0.008, twine);
-                stage.rod(Shape::Tube, on, vec3(1.45 + t * 1.25, 0.95, 0.27), vec3(1.65 + t * 1.25, 2.45, 0.27), 0.008, twine);
+                let t = 0.16 * i as f32;
+                stage.rod(Shape::Tube, on, vec3(-1.8, 0.65 + t, 0.27), vec3(-1.08, 0.85 + t, 0.27), 0.008, twine);
+                let x = -1.8 + 0.12 * i as f32;
+                stage.rod(Shape::Tube, on, vec3(x, 0.65, 0.27), vec3(x + 0.12, 1.85, 0.27), 0.008, twine);
             }
-            stage.rod(Shape::Tube, on, vec3(-w, 2.35, 1.3), vec3(-1.3, 2.35, 1.3), 0.015, twine);
-            for i in 0..6 {
-                let x = -2.85 + 0.27 * i as f32;
+            stage.rod(Shape::Tube, on, vec3(1.08, 2.45, 0.32), vec3(2.3, 2.45, 0.32), 0.015, twine);
+            for i in 0..5 {
+                let x = 1.18 + 0.25 * i as f32;
                 let sway = 0.02 * (now * 1.3 + i as f32).sin();
-                stage.ball(on, vec3(x + sway, 2.14, 1.3), vec3(0.055, 0.2, 0.025), [0.45, 0.4, 0.3]);
+                stage.ball(on, vec3(x + sway, 2.23, 0.32), vec3(0.055, 0.2, 0.025), [0.45, 0.4, 0.3]);
             }
-            stage.rod(Shape::Tube, on, vec3(2.7, 0.0, 0.65), vec3(2.7, 0.8, 0.65), 0.34, OAK).paint = Paint::Planks;
-            stage.rod(Shape::Tube, on, vec3(w - 0.1, 0.0, 1.9), vec3(w - 0.05, 2.5, 2.7), 0.035, BOARDS);
-            stage.ball(on, vec3(w - 0.07, 2.3, 2.63), vec3(0.03, 0.34, 0.12), BOARDS);
+            stage.rod(Shape::Tube, on, vec3(-0.34, 0.0, 0.54), vec3(-0.34, 0.6, 0.54), 0.26, OAK).paint = Paint::Planks;
+            stage.rod(Shape::Tube, on, vec3(0.02, 0.52, 0.3), vec3(0.82, 0.62, 0.3), 0.03, BOARDS);
+            stage.ball(on, vec3(0.68, 0.6, 0.3), vec3(0.26, 0.09, 0.03), BOARDS);
         }
         Room::Kitchen => {
             // An iron stove with its door aglow, and pots on hooks.
-            stage.block(on, vec3(2.15, 0.18, 0.3), vec3(3.0, 0.95, 0.95), iron, Paint::Plain);
-            for x in [2.22, 2.93] {
-                stage.rod(Shape::Tube, on, vec3(x, 0.0, 0.88), vec3(x, 0.2, 0.88), 0.04, iron);
+            stage.block(on, vec3(-1.88, 0.18, 0.24), vec3(-1.26, 0.95, 0.5), iron, Paint::Plain);
+            for x in [-1.82, -1.32] {
+                stage.rod(Shape::Tube, on, vec3(x, 0.0, 0.45), vec3(x, 0.2, 0.45), 0.04, iron);
             }
             let ember = 1.0 + 0.2 * (now * 11.0).sin() * (now * 7.3).sin();
-            stage.block(on, vec3(2.35, 0.38, 0.93), vec3(2.8, 0.66, 0.97), [3.0 * ember, 0.8 * ember, 0.1], Paint::Glow);
-            stage.rod(Shape::Tube, on, vec3(2.8, 0.95, 0.5), vec3(2.8, high, 0.5), 0.09, iron);
-            stage.rod(Shape::Tube, on, vec3(2.4, 0.95, 0.65), vec3(2.4, 1.22, 0.65), 0.18, brass);
-            stage.rod(Shape::Tube, on, vec3(1.3, 2.3, 0.33), vec3(2.6, 2.3, 0.33), 0.02, iron);
-            for (x, r) in [(1.5, 0.16), (1.9, 0.12), (2.3, 0.14)] {
-                stage.rod(Shape::Tube, on, vec3(x, 2.3, 0.35), vec3(x, 2.3 - r, 0.35), 0.008, iron);
-                stage.ball(on, vec3(x, 2.3 - 2.0 * r, 0.36), vec3(r, r, 0.07), iron);
+            stage.block(on, vec3(-1.7, 0.38, 0.48), vec3(-1.36, 0.66, 0.52), [3.0 * ember, 0.8 * ember, 0.1], Paint::Glow);
+            stage.rod(Shape::Tube, on, vec3(-1.36, 0.95, 0.34), vec3(-1.36, high, 0.34), 0.08, iron);
+            stage.rod(Shape::Tube, on, vec3(-1.68, 0.95, 0.38), vec3(-1.68, 1.22, 0.38), 0.17, brass);
+            stage.rod(Shape::Tube, on, vec3(1.08, 2.45, 0.33), vec3(2.3, 2.45, 0.33), 0.02, iron);
+            for (x, r) in [(1.28, 0.16), (1.68, 0.12), (2.08, 0.14)] {
+                stage.rod(Shape::Tube, on, vec3(x, 2.45, 0.35), vec3(x, 2.45 - r, 0.35), 0.008, iron);
+                stage.ball(on, vec3(x, 2.45 - 2.0 * r, 0.36), vec3(r, r, 0.07), iron);
             }
         }
     }

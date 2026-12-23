@@ -6,6 +6,8 @@
 // How near the middle of a trodden path, and where each village's layer lies.
 @group(0) @binding(6) var paths: texture_2d_array<f32>;
 @group(0) @binding(7) var<uniform> villages: array<vec4<f32>, 8>; // middle, side
+// Snow shovelled away round the lit houses.
+@group(0) @binding(8) var<uniform> dug: array<vec4<f32>, 12>; // middle, level, 1 if used
 
 const SIDE = 193u;
 const REACH = 96.0;
@@ -62,6 +64,24 @@ fn drift_amount(base: f32) -> f32 {
     return smoothstep(0.5, 4.0, base);
 }
 
+// Snow in x, its slope in y and z, once dug out. Must match dig in the world crate.
+fn dig(p: vec2<f32>, snow: vec3<f32>) -> vec3<f32> {
+    var out = snow;
+    for (var i = 0; i < 12; i++) {
+        let hole = dug[i];
+        let off = p - hole.xy;
+        let away = length(off);
+        let over = out.x - hole.z;
+        if hole.w > 0.0 && away < 20.0 && over > 0.0 {
+            let t = clamp((away - 10.0) / 10.0, 0.0, 1.0);
+            let left = t * t * (3.0 - 2.0 * t);
+            let edge = off / max(away, 0.001) * 0.6 * t * (1.0 - t);
+            out = vec3(hole.z + over * left, out.yz * left + over * edge);
+        }
+    }
+    return out;
+}
+
 fn in_print_map(map: vec4<f32>, p: vec2<f32>) -> vec3<f32> {
     let offset = (p - map.xy) / map.z;
     let edge = max(abs(offset.x), abs(offset.y));
@@ -96,7 +116,7 @@ fn vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) level_inde
     let ground = level.xy + (grid - odd * slide) * level.z;
 
     let base = base_height(ground);
-    var height = base + drift(ground).x * drift_amount(base);
+    var height = dig(ground, vec3(base + drift(ground).x * drift_amount(base), 0.0, 0.0)).x;
     if frame.motion.w > 0.0 {
         height += print_height(ground);
     }
@@ -234,7 +254,9 @@ fn fragment(in: Point) -> @location(0) vec4<f32> {
     let detail = exp(-distance / 700.0);
     let amount = drift_amount(in.base);
     if detail > 0.01 {
-        slope += drift(in.ground).yz * amount * detail;
+        let drifted = drift(in.ground);
+        slope += drifted.yz * amount * detail;
+        slope = dig(in.ground, vec3(in.base + drifted.x * amount, slope)).yz;
     }
 
     // Lava and cliff show where snow cannot lie.

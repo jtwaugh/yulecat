@@ -47,6 +47,9 @@ pub const HOUSES: [Lit; 12] = [
 pub const GRACE: u32 = 100;
 const CRIED: u32 = 12;
 const PAIL: u32 = 4;
+/// Points for each game minute left before sunrise. At this rate a kicked pail is
+/// paid for by about twenty seconds saved.
+const SPARE: u32 = 5;
 const BELL: u32 = 6;
 
 /// Milk pails by each window: metres out from the wall, and along it. A cat that
@@ -92,7 +95,7 @@ pub struct Tally {
 impl Tally {
     fn new(scared: u32, of: u32, to_spare: u32, grace: u32) -> Self {
         // Grace counts for as much as there is something to be graceful about.
-        let score = scared * (1000 + 2 * grace) + to_spare;
+        let score = scared * (1000 + 2 * grace) + SPARE * to_spare;
         Self { scared, of, to_spare, grace, score }
     }
 }
@@ -105,6 +108,8 @@ pub struct Night {
     /// Real seconds gone, and how many there are.
     pub clock: f32,
     pub length: f32,
+    /// Off in free play: the clock stands at midnight and the sun never ends it.
+    pub timed: bool,
     pub grace: u32,
     /// Nothing moves the clock until the player does.
     pub begun: bool,
@@ -142,6 +147,7 @@ impl Night {
             bell: SETTLE,
             clock: 0.0,
             length: length.max(10.0),
+            timed: true,
             grace: GRACE,
             begun: false,
             over: None,
@@ -175,12 +181,17 @@ impl Night {
 
     /// The cat roars out in the open. True if any house hears it.
     pub fn hear(&mut self, x: f32, z: f32) -> bool {
+        self.roared(x, z);
+        self.homes.iter_mut().fold(false, |heard, home| home.hear(x, z) || heard)
+    }
+
+    /// A roar close enough to the church sets its bell humming, at a cost.
+    pub fn roared(&mut self, x: f32, z: f32) {
         if let Some(church) = self.church
             && (x - church[0]).hypot(z - church[1]) < 3.0 * HUM
         {
             self.ring();
         }
-        self.homes.iter_mut().fold(false, |heard, home| home.hear(x, z) || heard)
     }
 
     /// Moves the village on by `dt`. Call before the cat's own step. Returns what
@@ -202,7 +213,7 @@ impl Night {
         if events.iter().any(|(_, e)| *e == Event::Cry) {
             self.lose(CRIED);
         }
-        if self.begun {
+        if self.begun && self.timed {
             self.clock = (self.clock + dt).min(self.length);
         }
         // Let the last sock go up, and the cat slink away, before morning.
@@ -210,7 +221,7 @@ impl Night {
         let of = self.homes.len() as u32;
         let all = self.scared() == of && out;
         if all || self.clock >= self.length {
-            let to_spare = if all { (SUNRISE - self.minutes()) as u32 } else { 0 };
+            let to_spare = if all && self.timed { (SUNRISE - self.minutes()) as u32 } else { 0 };
             self.over = Some(Tally::new(self.scared(), of, to_spare, self.grace));
             self.noises.push(Noise::Morning);
         }
@@ -343,13 +354,27 @@ mod tests {
     }
 
     #[test]
+    fn free_play_has_no_sunrise_and_ends_only_with_the_list() {
+        let mut play = Play::new(20.0);
+        play.night.timed = false;
+        play.night.begun = true;
+        play.run(30.0, Paws::default(), false);
+        assert!(play.night.over.is_none());
+        assert_eq!(play.night.minutes(), 0.0);
+        play.scare_everyone();
+        let tally = play.night.over.expect("all done");
+        assert_eq!((tally.scared, tally.to_spare), (12, 0));
+    }
+
+    #[test]
     fn scaring_all_twelve_ends_the_night_with_time_to_spare() {
         let mut play = Play::new(LENGTH);
         play.night.begun = true;
         play.scare_everyone();
         let tally = play.night.over.expect("all done");
         assert_eq!((tally.scared, tally.of), (12, 12));
-        assert!(tally.to_spare > 0 && tally.score > 12_000, "{tally:?}");
+        assert!(tally.to_spare > 0, "{tally:?}");
+        assert_eq!(tally.score, 12 * (1000 + 2 * tally.grace) + SPARE * tally.to_spare);
         // Nobody new comes to the list in the same night.
         play.visit(0, 60.0);
         play.run(1.0, Paws::default(), false);
@@ -370,6 +395,11 @@ mod tests {
         play.night.disturb(DT, &play.cat);
         assert_eq!(play.night.grace, GRACE - PAIL);
         assert_eq!(play.night.noises, [Noise::Pail]);
+    }
+
+    #[test]
+    fn walking_is_loud_and_creeping_is_not() {
+        const { assert!(crate::cat::WALK > CAREFUL && CREEP < CAREFUL) };
     }
 
     #[test]

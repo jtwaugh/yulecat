@@ -15,7 +15,7 @@ Milestone 6, the release: a loading bar, a settings panel, a message and a trail
 | Under 15 seconds to control at 50 Mbps | 2.2 s, from a local server held to 50 Mbps, on an M1 Pro |
 | 60 fps at 1080p on an integrated-GPU laptop | Not tested on such a laptop |
 
-Milestone 5 made the full loop: twelve children in six villages (Ólafsvík 4, Sandur 2, Arnarstapi 2, Hellnar 1, Búðir 1, Grundarfjörður 2), one night. It starts at midnight on 24 December 1900 on the glacier and ends when the sun clears the horizon at 10:09, which takes twelve minutes. The sky is the clock. Scare all twelve, or run out of night, and a Christmas morning card gives the children scared, the time to spare, your grace and your score, keeps your best score in the browser, and offers another night.
+Milestone 5 made the full loop: twelve children in six villages (Ólafsvík 4, Sandur 2, Arnarstapi 2, Hellnar 1, Búðir 1, Grundarfjörður 2), one night. It starts at midnight on 24 December 1900 on the glacier and ends when the sun clears the horizon at 10:09, which takes twelve minutes. The sky is the clock. Scare all twelve, or run out of night, and a Christmas morning card gives the children scared, the time to spare, your grace and your score, shows your grace under the goal, keeps your best score in the browser, and offers another night. Each child scared is worth 1000 points plus twice your grace, and, once all twelve are done, each game minute to spare is worth 5.
 
 The list is grouped by village, with an arrow and distance to each from where the cat faces. Far off, each unpaid home shows as an orange light. At a window the list shows only that village.
 
@@ -39,7 +39,9 @@ python3 tools/bench_server.py
 
 Then open <http://localhost:8018/> in Chrome, Edge, or Safari 26 or later. `dist/` is a plain static site.
 
-WASD or the arrow keys walk and turn, Shift sprints, C creeps. Standing still, hold Space to coil and let go to pounce: the longer the hold, up to about a second, the longer the leap. Running, Space jumps at once. S or the down arrow stops the cat and sits it down. Run at water to see what it thinks of that. Also, dragging looks around and scrolling zooms.
+The splash screen offers two kinds of night. **One evening** is the timed night: twelve minutes from midnight to sunrise, with a score and a best score. **Free play** stops the clock at midnight and keeps no score; it ends only when all twelve are scared. The Menu button in the pause panel or on the morning card returns to it, and choosing again starts a new night.
+
+WASD or the arrow keys walk and turn, Shift sprints, C creeps. Walking goes at 20 mph, fast enough for the tail to knock a pail over or set the church bell humming; creeping is half that and quiet. Standing still, hold Space to coil and let go to pounce: the longer the hold, up to about a second, the longer the leap. Running, Space jumps at once. At a sprint the speed comes from the hind legs, a shove with each bound and a glide until the next, and climbing is slower than the flat. S or the down arrow stops the cat and sits it down. Run at water to see what it thinks of that. Also, dragging looks around and scrolling zooms.
 
 On a gamepad, the left stick walks and turns, the right stick looks around, the right trigger sprints, the left trigger or B creeps, and A jumps or pounces. Y roars. At the window, either stick moves the eye, A hisses, X taps, Y roars, and pulling the left stick back slinks away.
 
@@ -47,7 +49,7 @@ R roars. Out in the open the roar rolls over the valley, shakes the snow off the
 
 At the window, the mouse or A and D move the eye, Space or a click hisses, E taps the glass, R roars, and S slinks away. A hiss frightens a child who is looking at you; one who isn't needs two. A tap makes them look. A roar frightens at once, but the other two hide for 20 seconds. Once the name is crossed off, go about 45 m away and new children move in.
 
-You cannot hit a house. At a sprint the cat leaps what is in its way, it skids down to a walk for a village, and it slides along any wall it meets slowly. Settings, at the top right (Esc, P or Start on a gamepad), pauses the night. It has sound and volume, picture quality, camera shake, motion blur, a clock in figures, speed and frame rate, full screen, the keys and the credits. Shake and blur start off if your system asks for reduced motion. Quality starts on Automatic, which steps down if the frame rate stays under 48 and does not step back up.
+You cannot hit a house. At a sprint the cat leaps what is in its way, it skids down to a walk for a village, and it slides along any wall it meets slowly. Along the top of the picture is what to do now, how many are scared and how far the night has gone; along the foot, the buttons that work where you are, for the keyboard or for a gamepad, whichever you used last. Pause, at the top right (Esc, P or Start on a gamepad), pauses the night. It has sound and volume, picture quality, camera shake, motion blur, a clock in figures, speed and frame rate, full screen, the keys and the credits. Shake and blur start off if your system asks for reduced motion. Quality starts on Automatic, which steps down if the frame rate stays under 48 and does not step back up.
 
 Run the tests with `cargo test --workspace`. While working, `trunk build --cargo-profile quick` builds in a few seconds; use `--release` to measure frame rates.
 
@@ -90,7 +92,7 @@ Add these to the address: `auto=creep`, `trot`, `sprint` or `still` drives the c
 
 For the scare: `auto=peek` goes to the window and looks in, `auto=scare` frightens the right child, `auto=mistake` a wrong one, and `auto=roar` roars outside. `voice=tap` or `voice=roar` changes how it scares, and `seed=7` always gives the same children on the first night. `home=4` starts `auto=peek` or `auto=scare` at another of the twelve windows, numbered from 0 in the order of the list.
 
-For the night: `hour=530` starts the sky at that many minutes after midnight (08:50), `night=60` makes the whole night last that many seconds, and `figures=1` shows the clock.
+For the night: `mode=timed` or `mode=free` skips the splash screen (so does `auto=`), `hour=530` starts the sky at that many minutes after midnight (08:50), `night=60` makes the whole night last that many seconds, and `figures=1` shows the clock.
 
 `hud=1` shows speed and frame rate, `quality=0`, `1` or `2` fixes the picture quality (full, lighter, lightest), `height=720` sets the most rows drawn, and `sound=0` starts silent.
 

@@ -20,7 +20,7 @@ use camera::{Camera, Shot};
 use powder::Powder;
 use render::{Rendered, Scene, SnowPlugin};
 use yulecat_world::buildings::Buildings;
-use yulecat_world::cat::{CREEP, Cat, Drive, MPH, SPRINT};
+use yulecat_world::cat::{Cat, Drive, MPH, SPRINT, WALK};
 use yulecat_world::ground::{self, Laid};
 use yulecat_world::night::{LENGTH, Night, SUNRISE};
 use yulecat_world::prints::Prints;
@@ -284,6 +284,7 @@ fn play(
     // After a pause, carry on from where we were rather than leap ahead.
     let dt = frame.min(0.05) * *rate;
     *now += dt as f64;
+    visit.night.timed = !page::free();
     visit.step(dt, hands, drive, aspect, cat, terrain);
     // The legs wait while the eye is busy.
     let drive = if visit.busy() { Drive::default() } else { drive };
@@ -294,7 +295,7 @@ fn play(
     *shot = visit.film(camera.follow(dt, cat, drive.creep, shake, terrain), aspect, shake);
     page::at_window(visit.inside());
     page::hour(visit.night.minutes());
-    let rush = ((cat.speed.abs() - CREEP) / (SPRINT - CREEP)).clamp(0.0, 1.0).sqrt();
+    let rush = ((cat.speed.abs() - WALK) / (SPRINT - WALK)).clamp(0.0, 1.0).sqrt();
     page::mood(
         visit.night.minutes(),
         rush,

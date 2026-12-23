@@ -182,10 +182,13 @@ struct Map {
     /// A layer of trodden paths for each village, and where each is.
     paths: Arc<Vec<u8>>,
     villages: [[f32; 4]; VILLAGES],
+    /// Where snow is dug out round the lit houses: middle, level, and 1 if used.
+    dug: [[f32; 4]; DIGS],
 }
 
 /// As many as `terrain.wgsl` has room for.
 const VILLAGES: usize = 8;
+const DIGS: usize = 12;
 
 /// One building as the GPU sees it.
 #[repr(C)]
@@ -220,6 +223,11 @@ impl SnowPlugin {
         for (at, g) in villages.iter_mut().zip(grounds) {
             *at = [g.x, g.z, ground::TILE as f32 * ground::TEXEL, 0.0];
         }
+        assert!(terrain.buildings.dug.len() <= DIGS);
+        let mut dug = [[0.0; 4]; DIGS];
+        for (at, d) in dug.iter_mut().zip(&terrain.buildings.dug) {
+            *at = [d.x, d.z, d.y, 1.0];
+        }
         Self {
             map: Map {
                 size: UVec2::new(terrain.width as u32, terrain.height as u32),
@@ -230,6 +238,7 @@ impl SnowPlugin {
                 clipmap: Arc::new(Clipmap::new(terrain)),
                 paths: Arc::new(grounds.iter().flat_map(|g| g.trod.iter().copied()).collect()),
                 villages,
+                dug,
                 buildings: Arc::new(
                     terrain
                         .buildings
@@ -534,6 +543,7 @@ fn setup(
             ..default()
         });
     let villages = buffer("villages", bytemuck::cast_slice(&map.villages), BufferUsages::UNIFORM);
+    let dug = buffer("dug", bytemuck::cast_slice(&map.dug), BufferUsages::UNIFORM);
     let print_map = |label, texels: f32| {
         device
             .create_texture(&TextureDescriptor {
@@ -576,6 +586,7 @@ fn setup(
                 texture_2d(TextureSampleType::Float { filterable: true }),
                 texture_2d_array(TextureSampleType::Float { filterable: true }),
                 uniform_buffer_sized(false, None),
+                uniform_buffer_sized(false, None),
             ),
         ),
     );
@@ -607,6 +618,7 @@ fn setup(
             &coarse,
             &paths,
             villages.as_entire_binding(),
+            dug.as_entire_binding(),
         )),
     );
 

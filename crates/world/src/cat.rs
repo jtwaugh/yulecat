@@ -16,6 +16,8 @@ use crate::{lerp, smoothstep};
 
 pub const MPH: f32 = 0.447_04;
 pub const CREEP: f32 = 10.0 * MPH;
+/// The everyday pace: twice a creep, and fast enough to swing the tail.
+pub const WALK: f32 = 20.0 * MPH;
 pub const TROT: f32 = 60.0 * MPH;
 pub const SPRINT: f32 = 500.0 * MPH;
 
@@ -54,7 +56,7 @@ const BRACED: [[f32; 2]; 4] = [[-0.95, -4.0], [0.95, -4.0], [-1.05, 0.9], [1.05,
 const SEATED: [[f32; 2]; 4] = [[-0.5, -2.0], [0.5, -2.0], [-0.95, 0.35], [0.95, 0.35]];
 
 /// Moving faster than this, the cat jumps at once and does not stop to coil.
-const RUNNING: f32 = CREEP * 1.2;
+const RUNNING: f32 = WALK * 1.2;
 /// The body, for keeping it out of buildings: circles this wide, this far back.
 const GIRTH: f32 = 1.6;
 const TRUNK: [f32; 4] = [2.0, 0.0, -2.0, -4.0];
@@ -519,16 +521,22 @@ impl Cat {
 
         let top = if drive.sprint && drive.forward > 0.0 {
             SPRINT
-        } else {
-            // Creeping and walking go at one pace; creeping only crouches.
+        } else if drive.creep {
             CREEP
+        } else {
+            WALK
         };
         // Uphill the same legs sprint less fast, and downhill a little faster.
-        let slope = if drive.sprint { self.pitch.tan() } else { 0.0 };
+        // Taken over the next half second of running, so that bumps do not count.
+        let reach = (self.speed * 0.5).max(10.0);
+        let [fx, fz] = self.course();
+        let rise = terrain.height(self.at[0] + fx * reach, self.at[2] + fz * reach)
+            - terrain.height(self.at[0], self.at[2]);
+        let slope = if drive.sprint { rise / reach } else { 0.0 };
         let hill = 1.0 / (1.0 + (CLIMBING * slope).max(-0.1));
         let top = (top * hill).min(self.manners(terrain));
         // Let go of the keys at a run and it digs in; pull back and it digs hard.
-        let stopping = !coiling && drive.forward <= 0.0 && self.speed > TROT * 0.3;
+        let stopping = !coiling && drive.forward <= 0.0 && self.speed > WALK * 1.15;
         self.braking += (f32::from(u8::from(stopping)) - self.braking) * ease(9.0, dt);
         let (target, rate) = if coiling {
             (0.0, 45.0)
@@ -553,11 +561,11 @@ impl Cat {
         let eased = self.speed + (target - self.speed).clamp(-rate * dt, rate * dt);
         // At a gallop the speed comes from the bounds: a shove while the hind
         // paws are down, and coasting until they are down again.
-        let thrust = (DRAG * self.speed.min(target) + ((target - self.speed) * 0.9).min(THRUST)).max(0.0);
+        let thrust = (DRAG * (self.speed * 1.05).min(target) + ((target - self.speed) * 0.9).min(THRUST)).max(0.0);
         let bounded = self.speed + (thrust * push(self.phase) - DRAG * self.speed) * dt;
         // Slowing for something ahead is the forelegs' work, not left to drag.
-        let driving = drive.forward > 0.0 && !coiling && self.speed < target * 1.1;
-        let galloping = if driving { self.gallop } else { 0.0 };
+        let bounded = bounded.min(eased.max(target * 1.1));
+        let galloping = if drive.forward > 0.0 && !coiling { self.gallop } else { 0.0 };
         self.speed = lerp(eased, bounded, galloping).max(0.0);
 
         self.watch_for_water(terrain);
@@ -661,7 +669,7 @@ impl Cat {
         // The momentum comes round after: all at once at a walk or among houses,
         // and in a long slide at a run over open snow.
         let open = self.open(terrain);
-        let loose = smoothstep(CREEP * 1.5, TROT * 0.4, speed) * open;
+        let loose = smoothstep(WALK * 1.1, TROT * 0.5, speed) * open;
         let hold = lerp(30.0, if drive.forward < 0.0 { 1.6 } else { 2.8 }, loose);
         self.slip = (self.slip - turn * dt * loose).clamp(-1.2, 1.2);
         self.slip -= self.slip * ease(hold, dt);
@@ -1944,7 +1952,7 @@ mod tests {
 
     /// Thirty miles an hour, a gallop that the keys only pass through on the way
     /// to a sprint.
-    const LOPE: f32 = TROT * 0.5 / CREEP;
+    const LOPE: f32 = TROT * 0.5 / WALK;
 
     fn ahead(sprint: bool) -> f32 {
         if sprint { 1.0 } else { LOPE }
@@ -2003,6 +2011,16 @@ mod tests {
         let mut cat = Cat::new(&land, 0.0, 15000.0, 0.0);
         run(&mut cat, &land, &mut Prints::default(), drive, 7.0);
         assert!(cat.speed < SPRINT * 0.75, "{}", cat.speed);
+    }
+
+    #[test]
+    fn it_walks_twice_as_fast_as_it_creeps() {
+        let (land, mut prints) = (plain(), Prints::default());
+        for (creep, pace) in [(false, WALK), (true, CREEP)] {
+            let mut cat = Cat::new(&land, 0.0, 0.0, 0.0);
+            run(&mut cat, &land, &mut prints, Drive { forward: 1.0, creep, ..Default::default() }, 5.0);
+            assert!((cat.speed - pace).abs() < 0.1, "creep {creep}: {}", cat.speed);
+        }
     }
 
     #[test]
@@ -2235,7 +2253,7 @@ mod tests {
             };
             let folded = leg(0.0, PUSH * 0.7).fold(9.0, f32::min);
             let driven = leg(PUSH * 0.7, PUSH * 1.5).fold(0.0, f32::max);
-            assert!(folded < 3.0 && driven > 3.85, "{sprint} {steep}: {folded} then {driven}");
+            assert!(folded < 3.0 && driven > 3.75, "{sprint} {steep}: {folded} then {driven}");
         }
     }
 
@@ -2365,7 +2383,7 @@ mod tests {
                 let moved = a.at.distance(b.at);
                 assert!(moved < 0.8, "step {i}: paw {foot} moved {moved}");
                 let astray = b.at.z - FEET[foot][1];
-                assert!(astray.abs() < 3.0, "step {i}: paw {foot} is {astray} out");
+                assert!(astray.abs() < 3.4, "step {i}: paw {foot} is {astray} out");
             }
             assert!((pose.lift - last.lift).abs() < 0.15, "step {i}");
             assert!((pose.arch - last.arch).abs() < 0.12, "step {i}");

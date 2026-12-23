@@ -48,6 +48,8 @@ struct Roar {
     time: f32,
     /// One bit for each house it has reached.
     heard: u32,
+    /// Whether the player has been told what it did.
+    told: bool,
 }
 
 /// Plays a visit by itself, for looking at things.
@@ -71,6 +73,8 @@ pub struct Visit {
     gaze: Vec2,
     /// The last few, oldest first. Lit windows outlast the sound.
     roars: Vec<Roar>,
+    /// The grace the page was last told of.
+    graced: u32,
     clock: f32,
     /// What the page was last told.
     told: String,
@@ -79,7 +83,7 @@ pub struct Visit {
 impl Visit {
     pub fn new(night: Night) -> Self {
         let rest = Vec2::new(0.0, 1.0);
-        Self { night, near: 0, aim: rest, gaze: rest, roars: Vec::new(), clock: 0.0, told: String::new() }
+        Self { night, near: 0, aim: rest, gaze: rest, roars: Vec::new(), graced: u32::MAX, clock: 0.0, told: String::new() }
     }
 
     /// The house the cat has to do with now.
@@ -130,11 +134,13 @@ impl Visit {
             if self.roars.len() == ROARS {
                 self.roars.remove(0);
             }
-            self.roars.push(Roar { at: Vec2::new(cat.at[0], cat.at[2]), time: -0.15, heard: 0 });
+            self.roars.push(Roar { at: Vec2::new(cat.at[0], cat.at[2]), time: -0.15, heard: 0, told: false });
             page::sound("far roar");
+            // The houses hear it as it reaches them; the bell is close enough to hum at once.
+            self.night.roared(cat.at[0], cat.at[2]);
         }
         self.roll(dt, cat, terrain);
-        self.tell(events);
+        self.tell(events, cat);
         self.list(cat);
     }
 
@@ -213,7 +219,11 @@ impl Visit {
                 let [x, _, z] = home.window.at;
                 if roar.heard & (1 << i) == 0 && Vec2::new(x, z).distance(roar.at) < now {
                     roar.heard |= 1 << i;
-                    home.hear(roar.at.x, roar.at.y);
+                    // Say so once, the first time it lights a window still to visit.
+                    if home.hear(roar.at.x, roar.at.y) && !home.paid() && !roar.told {
+                        roar.told = true;
+                        page::note("Your roar lights the windows: a gold mark shows a name on your list");
+                    }
                 }
             }
         }
@@ -221,8 +231,13 @@ impl Visit {
     }
 
     /// Lets the page know what to play and what to write.
-    fn tell(&mut self, events: Vec<(usize, Event)>) {
+    fn tell(&mut self, events: Vec<(usize, Event)>, cat: &mut Cat) {
+        let mut why = "";
         for (_, event) in events {
+            if event == Event::Cry {
+                why = "A child cried";
+                page::note("Wrong child: that one has something new. Look for patched grey.");
+            }
             page::sound(match event {
                 Event::Peek => "peek",
                 Event::Leave => "leave",
@@ -242,12 +257,24 @@ impl Visit {
         for noise in std::mem::take(&mut self.night.noises) {
             match noise {
                 Noise::Pail => {
+                    why = "Pail knocked";
                     page::sound("pail");
-                    page::note("A milk pail wobbles");
+                    // The milk goes up, so that the eye finds which one it was.
+                    for pail in self.night.pails.iter().filter(|p| p.since == 0.0) {
+                        let [x, y, z] = pail.at;
+                        for i in 0..8 {
+                            let (sin, cos) = (i as f32 * std::f32::consts::TAU / 8.0).sin_cos();
+                            cat.kicks.push(Kick {
+                                at: [x, y + 0.8, z],
+                                velocity: [cos * 1.6, 3.0, sin * 1.6],
+                                amount: 1.3,
+                            });
+                        }
+                    }
                 }
                 Noise::Bell => {
+                    why = "The church bell hums";
                     page::sound("bell");
-                    page::note("The church bell hums");
                 }
                 Noise::Morning => {
                     if let Some(tally) = self.night.over {
@@ -256,6 +283,10 @@ impl Visit {
                     }
                 }
             }
+        }
+        if self.night.grace != self.graced {
+            self.graced = self.night.grace;
+            page::grace(self.graced, why);
         }
     }
 
@@ -357,6 +388,12 @@ impl Visit {
             if away > BEACON[0] {
                 all.push(stage::beacon(at, away, smoothstep(BEACON[0], BEACON[1], away)));
             }
+        }
+        // Over each window a roar has reached that still has a name on the list.
+        for home in self.night.homes.iter().filter(|home| !home.paid() && home.flare > 0.0) {
+            let at = Vec3::from(home.window.at);
+            let away = Vec2::new(at.x - cat.at[0], at.z - cat.at[2]).length();
+            all.push(stage::mark(at, away, home.flare, now));
         }
         for pail in &self.night.pails {
             all.extend(stage::pail(pail.at, pail.since));
@@ -505,6 +542,21 @@ mod tests {
         });
         assert!(flare > 0.9 && loud > 0.9);
         assert_eq!(visit.light(0.0).roar.w, 0.0);
+    }
+
+    #[test]
+    fn a_roar_by_the_church_rings_its_bell() {
+        let (terrain, mut cat, mut visit) = visit();
+        let church = terrain
+            .buildings
+            .all
+            .iter()
+            .filter(|b| b.kind == yulecat_world::buildings::Kind::Church)
+            .find(|b| visit.night.homes.iter().any(|h| (b.x - h.window.at[0]).hypot(b.z - h.window.at[2]) < 200.0))
+            .unwrap();
+        cat.at = [church.x + 30.0, cat.at[1], church.z];
+        visit.step(1.0 / 60.0, Hands { roar: true, ..Hands::default() }, Drive::default(), WIDE, &mut cat, &terrain);
+        assert!(visit.night.grace < yulecat_world::night::GRACE);
     }
 
     #[test]
