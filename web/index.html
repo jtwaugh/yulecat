@@ -340,6 +340,12 @@
         { button: "Reload", then: () => location.reload(), detail: event.message });
     }
   });
+  // Trunk's loader does not notice a download that breaks off partway.
+  addEventListener("unhandledrejection", ({ reason }) => {
+    if (window.yulecat.loaded || /Using exceptions for control flow|no WebGPU/.test(String(reason))) return;
+    say("The game did not load", "Check your connection and reload.",
+      { button: "Reload", then: () => location.reload(), detail: String(reason) });
+  });
 </script>
 <script data-trunk src="sound.js"></script>
 <link data-trunk rel="copy-file" href="trailer.mp4" />

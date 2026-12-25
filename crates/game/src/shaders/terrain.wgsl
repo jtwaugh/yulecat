@@ -130,7 +130,7 @@ fn vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) level_inde
 }
 
 // Snaefellsjokull's summit, and the lava fields: centre x, z and radius.
-const SUMMIT = vec2(-8880.0, 4580.0);
+const SUMMIT = vec2<f32>(-8880.0, 4580.0);
 const LAVA = array<vec3<f32>, 4>(
     vec3(8800.0, 3500.0, 2600.0),     // Budahraun
     vec3(29600.0, -11000.0, 3000.0),  // Berserkjahraun

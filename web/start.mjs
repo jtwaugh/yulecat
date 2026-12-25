@@ -27,7 +27,13 @@ if (!window.isSecureContext) {
 if (!navigator.gpu) {
   stop(cannot, "The game needs WebGPU. Try a current Chrome or Edge, Safari 26 or later, or Firefox on Windows or a Mac.");
 }
+// Some drivers never answer. Keep waiting, but say what for.
+const slow = setTimeout(() => {
+  const stage = document.getElementById("stage");
+  if (stage) stage.textContent = "Still waiting for the graphics processor. If nothing happens, restart the browser.";
+}, 10000);
 const adapter = await navigator.gpu.requestAdapter().catch(() => null);
+clearTimeout(slow);
 if (!adapter) {
   stop(cannot, "This browser has WebGPU but found no graphics processor it can use. Check that hardware acceleration is turned on in its settings. On Linux, WebGPU may still be switched off.");
 }
@@ -37,7 +43,8 @@ if (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)"
   await anyway("This will be very slow", "The browser is drawing without the graphics processor. Turn on hardware acceleration in its settings, then reload.");
 }
 
-// A lost graphics device would otherwise leave a frozen picture.
+// A lost graphics device would otherwise leave a frozen picture, and a shader the
+// browser rejects would leave the loading page up: Bevy stops at the first error.
 const request = GPUAdapter.prototype.requestDevice;
 GPUAdapter.prototype.requestDevice = async function (...args) {
   const device = await request.apply(this, args);
@@ -47,6 +54,16 @@ GPUAdapter.prototype.requestDevice = async function (...args) {
         { button: "Reload", then: () => location.reload(), detail: info.message });
     }
   });
+  // The first error is the cause; the rest follow from it.
+  device.addEventListener("uncapturederror", ({ error }) => {
+    if (window.yulecat.loaded) {
+      say("The graphics stopped", "Something went wrong with the drawing. Reload to carry on.",
+        { button: "Reload", then: () => location.reload(), detail: error.message });
+    } else {
+      say("The game could not start its graphics", "This browser or its graphics driver turned down part of the game. Try updating it, or use another browser.",
+        { detail: error.message, trailer: true });
+    }
+  }, { once: true });
   return device;
 };
 

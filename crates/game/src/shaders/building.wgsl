@@ -18,7 +18,7 @@ const TOWER_FRONT = 4u;
 const TOWER_SIDE = 5u;
 
 // The tower: half its width, its walls and the point of its spire over the floor.
-const TOWER = vec3(1.45, 9.8, 12.8);
+const TOWER = vec3<f32>(1.45, 9.8, 12.8);
 
 struct Wall {
     @builtin(position) clip: vec4<f32>,

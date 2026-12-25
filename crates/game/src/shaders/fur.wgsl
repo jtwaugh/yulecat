@@ -30,9 +30,9 @@ const CLAW = 6.0;
 
 const HAIR = 0.043; // metres between hairs
 const TUFT = 0.36;  // and between tufts
-const EYE_AT = vec3(0.35, 5.33, -4.74);
+const EYE_AT = vec3<f32>(0.35, 5.33, -4.74);
 const EYE_SIZE = 0.27;
-const EYE_LIGHT = vec3(1.0, 0.62, 0.05);
+const EYE_LIGHT = vec3<f32>(1.0, 0.62, 0.05);
 
 struct Posed {
     position: vec3<f32>,

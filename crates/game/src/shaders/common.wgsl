@@ -33,15 +33,15 @@ struct Frame {
 @group(0) @binding(0) var<uniform> frame: Frame;
 
 // The palette of web/ui.css, as it has to be before finish() to come out right.
-const NIGHT = vec3(0.038, 0.063, 0.112);
-const NIGHT_FAR = vec3(0.082, 0.134, 0.233);
-const SNOW_LIT = vec3(0.58, 0.72, 0.88);
-const SNOW_SHADE = vec3(0.060, 0.100, 0.190);
-const MOONLIGHT = vec3(0.68, 0.78, 0.92);
-const LAMPLIGHT = vec3(1.0, 0.57, 0.12);
-const AURORA = vec3(0.16, 0.34, 0.56); // what the night sky sheds on things: no green in this one
+const NIGHT = vec3<f32>(0.038, 0.063, 0.112);
+const NIGHT_FAR = vec3<f32>(0.082, 0.134, 0.233);
+const SNOW_LIT = vec3<f32>(0.58, 0.72, 0.88);
+const SNOW_SHADE = vec3<f32>(0.060, 0.100, 0.190);
+const MOONLIGHT = vec3<f32>(0.68, 0.78, 0.92);
+const LAMPLIGHT = vec3<f32>(1.0, 0.57, 0.12);
+const AURORA = vec3<f32>(0.16, 0.34, 0.56); // what the night sky sheds on things: no green in this one
 // South-south-east: at midwinter this far north the sun barely clears the south.
-const SUNWARD = vec2(0.342, 0.940);
+const SUNWARD = vec2<f32>(0.342, 0.940);
 
 // The sky is the clock. How far along: the blue edge at half past six, light
 // enough for the mountains to stand out by half past seven, pink snow before nine,

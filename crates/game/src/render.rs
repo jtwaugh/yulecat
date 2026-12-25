@@ -1119,6 +1119,45 @@ mod tests {
         assert_eq!(size_of::<Frame>(), 64 + (13 + 2 + 5 + 1 + 8 + 84 + 28 + 16) * 16);
     }
 
+    /// Firefox compiles shaders with naga, which turns down some that Chrome and
+    /// Safari take. One that is turned down leaves the game loading for ever.
+    #[test]
+    fn firefox_takes_every_shader() {
+        use naga::back::{hlsl, msl, pipeline_constants::process_overrides};
+        use naga::valid::{Capabilities, ValidationFlags, Validator};
+
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/shaders/");
+        let common = include_str!("shaders/common.wgsl");
+        let mut seen = 0;
+        for file in std::fs::read_dir(folder).unwrap() {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            if name == "common.wgsl" {
+                continue;
+            }
+            let own = std::fs::read_to_string(format!("{folder}{name}")).unwrap();
+            let source = if name == "present.wgsl" { own } else { format!("{common}{own}") };
+            let module = naga::front::wgsl::parse_str(&source)
+                .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));
+            let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
+                .validate(&module)
+                .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));
+            for entry in &module.entry_points {
+                let entry = (entry.stage, entry.name.as_str());
+                let (module, info) = process_overrides(&module, &info, Some(entry), &Default::default()).unwrap();
+                // Windows, then the Mac.
+                let options = hlsl::Options { fake_missing_bindings: true, ..default() };
+                hlsl::Writer::new(String::new(), &options, &default())
+                    .write(&module, &info, None)
+                    .unwrap_or_else(|e| panic!("{name} {entry:?} as HLSL: {e}"));
+                let options = msl::Options { lang_version: (2, 4), fake_missing_bindings: true, ..default() };
+                msl::write_string(&module, &info, &options, &default())
+                    .unwrap_or_else(|e| panic!("{name} {entry:?} as Metal: {e}"));
+            }
+            seen += 1;
+        }
+        assert_eq!(seen, 8);
+    }
+
     #[test]
     fn slope_mips_fill_the_whole_chain() {
         let (width, height) = (24, 16);
